@@ -8,6 +8,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; background: #0B1120; color: #F8FAFC; }
@@ -34,6 +35,7 @@
         </div>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
+        <button id="hdr-sync-badge" title="Ketuk untuk sinkronisasi sekarang" class="px-2 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-bold active:scale-95">⏳ Sync</button>
         <span id="hdr-cup-badge" class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-xs font-bold">0 Cup</span>
       </div>
     </div>
@@ -130,7 +132,7 @@
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
         <h3 class="font-bold text-sm text-white">📱 QR Code Booth & Self-Order</h3>
         <div class="space-y-2">
-          <label class="block text-[11px] text-slate-400">No. WhatsApp Booth (contoh: 6281234567890)</label>
+          <label class="block text-[11px] text-slate-400">No. WhatsApp Booth (contoh: 6282261118686)</label>
           <input id="set-wa" type="text" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
           <label class="block text-[11px] text-slate-400">URL Web Menu (GitHub Pages / Netlify)</label>
           <input id="set-url" type="text" placeholder="https://dustmax555.github.io/S-jus/?mode=customer" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
@@ -140,6 +142,22 @@
           <button id="btn-preview-cust" class="py-2 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold">Preview Pelanggan 🥤</button>
         </div>
         <button id="btn-download-poster" class="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold">⬇️ Download Poster QR Booth (PNG)</button>
+      </div>
+
+      <!-- Cloud Sync Real-Time -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <div class="flex justify-between items-center">
+          <h3 class="font-bold text-sm text-white">☁️ Cloud Sync Real-Time</h3>
+          <span id="sync-state-txt" class="text-[11px] text-slate-400 font-bold">Menghubungkan...</span>
+        </div>
+        <div class="text-[11px] text-slate-400 space-y-0.5">
+          <p>Sync terakhir: <span id="sync-last-txt" class="text-slate-200">-</span></p>
+          <p>Antrean offline: <span id="sync-pending-txt" class="text-amber-400 font-bold">0 item</span></p>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-sync-now" class="py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold">🔄 Sync Sekarang</button>
+          <button id="btn-force-upload" class="py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold">⬆️ Upload Lokal (PIN)</button>
+        </div>
       </div>
 
       <!-- Member & Loyalty -->
@@ -166,7 +184,7 @@
         <h3 class="font-bold text-sm text-white">💾 Backup & Keamanan Data</h3>
         <div class="grid grid-cols-2 gap-2">
           <button id="btn-export-json" class="py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold">Export JSON</button>
-          <button id="btn-reset-data" class="py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 text-xs font-bold">Reset Data (PIN)</button>
+          <button id="btn-reset-data" class="py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 text-xs font-bold">Reset Lokal (PIN)</button>
         </div>
       </div>
     </section>
@@ -264,9 +282,42 @@
 
 <script>
 (function(){
+  // ==================== CONFIG SUPABASE ====================
+  const SUPABASE_URL = 'https://qxhoaramkcbmkzjtvutr.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_Sef3nJ_a8e8nk_a2Fpu6Ww_31kEwsZu';
+  const SYNC_KEYS = ['branding', 'menus', 'stocks', 'members', 'expenses', 'staff', 'ownerPin'];
+  const CUST_SYNC_KEYS = ['branding', 'menus'];
+
   const STORAGE_KEY = 'sjus_pos_v5_data';
+  const USER_KEY = 'sjus_pos_v5_user';
+  const PENDING_KEY = 'sjus_pos_v5_pending';
+
+  const params = new URLSearchParams(location.search);
+  const IS_CUSTOMER_URL = params.get('mode') === 'customer';
+
+  // ==================== HELPERS ====================
   const fmtRp = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
-  const todayStr = () => new Date().toISOString().slice(0, 10);
+  const localDateStr = (d = new Date()) => {
+    const dt = d instanceof Date ? d : new Date(d);
+    if (isNaN(dt.getTime())) return '';
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  };
+  const todayStr = () => localDateStr(new Date());
+  const localTimeStr = iso => {
+    const dt = new Date(iso);
+    if (isNaN(dt.getTime())) return '';
+    return `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+  };
+  const normalizeWa = num => {
+    const d = String(num || '').replace(/\D/g, '');
+    if (!d) return '';
+    if (d.startsWith('0')) return '62' + d.slice(1);
+    if (d.startsWith('8')) return '62' + d;
+    return d;
+  };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
   const el = id => document.getElementById(id);
   const onClick = (id, fn) => { const n = el(id); if (n) n.onclick = fn; };
   const onEvent = (id, ev, fn) => { const n = el(id); if (n) n.addEventListener(ev, fn); };
@@ -277,11 +328,10 @@
       tagline: '🟢 Buka • Fresh Made to Order',
       promoTitle: 'Beli 9 Cup Gratis 1 Cup!',
       logo: '',
-      wa: '6281234567890',
+      wa: '6282261118686',
       webUrl: 'https://dustmax555.github.io/S-jus/?mode=customer'
     },
     ownerPin: '1234',
-    currentUser: { name: 'Sofyan', role: 'Pemilik' },
     staff: [
       { name: 'Sofyan', role: 'Pemilik', pin: '1234' },
       { name: 'Kasir 1', role: 'Karyawan', pin: '0000' }
@@ -312,7 +362,12 @@
     expenses: []
   };
 
+  let hadLocalData = false;
   let state = loadState();
+  let currentUser = loadCurrentUser();
+  let pending = loadPending();
+  let kvDirtySeq = {};
+
   let activeTab = 'kasir';
   let posCat = 'Semua';
   let custCat = 'Semua';
@@ -322,11 +377,25 @@
   let chartInstance = null;
   let qrScanner = null;
 
+  // Cloud Sync state
+  let sb = null;
+  let syncStatus = 'connecting'; // 'realtime' | 'polling' | 'syncing' | 'offline' | 'connecting'
+  let lastSyncTime = '';
+  let isSyncing = false;
+  let realtimeChannel = null;
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return JSON.parse(JSON.stringify(DEFAULT_DATA));
-      return Object.assign(JSON.parse(JSON.stringify(DEFAULT_DATA)), JSON.parse(raw));
+      hadLocalData = true;
+      const parsed = JSON.parse(raw);
+      const base = JSON.parse(JSON.stringify(DEFAULT_DATA));
+      const merged = Object.assign(base, parsed);
+      merged.branding = Object.assign({}, DEFAULT_DATA.branding, parsed.branding || {});
+      merged.branding.wa = normalizeWa(merged.branding.wa) || DEFAULT_DATA.branding.wa;
+      delete merged.currentUser; // currentUser disimpan terpisah per HP
+      return merged;
     } catch (e) {
       return JSON.parse(JSON.stringify(DEFAULT_DATA));
     }
@@ -335,10 +404,405 @@
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
   }
 
+  function loadCurrentUser() {
+    try {
+      const saved = localStorage.getItem(USER_KEY);
+      if (saved) return JSON.parse(saved);
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.currentUser && parsed.currentUser.name) {
+          localStorage.setItem(USER_KEY, JSON.stringify(parsed.currentUser));
+          return parsed.currentUser;
+        }
+      }
+    } catch (e) {}
+    return { name: 'Kasir 1', role: 'Karyawan' };
+  }
+  function saveCurrentUser(u) {
+    currentUser = u;
+    try { localStorage.setItem(USER_KEY, JSON.stringify(u)); } catch (e) {}
+  }
+
+  function loadPending() {
+    try {
+      const raw = localStorage.getItem(PENDING_KEY);
+      if (raw) {
+        const p = JSON.parse(raw);
+        return { txs: Array.isArray(p.txs) ? p.txs : [], kv: Array.isArray(p.kv) ? p.kv : [] };
+      }
+    } catch (e) {}
+    return { txs: [], kv: [] };
+  }
+  function savePending() {
+    try { localStorage.setItem(PENDING_KEY, JSON.stringify(pending)); } catch (e) {}
+    updateSyncUI();
+  }
+  function markKvDirty(key) {
+    if (IS_CUSTOMER_URL) return;
+    kvDirtySeq[key] = (kvDirtySeq[key] || 0) + 1;
+    if (!pending.kv.includes(key)) pending.kv.push(key);
+    savePending();
+  }
+  function markTxDirty(txId) {
+    if (IS_CUSTOMER_URL) return;
+    if (!pending.txs.includes(txId)) pending.txs.push(txId);
+    savePending();
+  }
+
+  // ==================== SUPABASE CLIENT & FALLBACK REST ====================
+  function restHeaders(extra = {}) {
+    const h = Object.assign({
+      'apikey': SUPABASE_KEY,
+      'Content-Type': 'application/json'
+    }, extra);
+    if (SUPABASE_KEY.startsWith('eyJ')) h['Authorization'] = 'Bearer ' + SUPABASE_KEY;
+    return h;
+  }
+
+  async function dbFetchKv(keys) {
+    const filterKeys = keys.join(',');
+    if (sb) {
+      const { data, error } = await sb.from('sjus_kv').select('key,value,updated_at').in('key', keys);
+      if (error) throw error;
+      return data || [];
+    }
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/sjus_kv?select=key,value,updated_at&key=in.(${encodeURIComponent(filterKeys)})`, {
+      headers: restHeaders()
+    });
+    if (!res.ok) throw new Error('KV fetch HTTP ' + res.status);
+    return await res.json();
+  }
+
+  async function dbUpsertKv(key, value) {
+    const row = { key, value, updated_at: new Date().toISOString() };
+    if (sb) {
+      const { error } = await sb.from('sjus_kv').upsert(row, { onConflict: 'key' });
+      if (error) throw error;
+      return;
+    }
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/sjus_kv?on_conflict=key`, {
+      method: 'POST',
+      headers: restHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
+      body: JSON.stringify(row)
+    });
+    if (!res.ok) throw new Error('KV upsert HTTP ' + res.status);
+  }
+
+  async function dbFetchTxs() {
+    if (sb) {
+      const { data, error } = await sb.from('sjus_transactions')
+        .select('id,created_at,payload')
+        .order('created_at', { ascending: false })
+        .limit(1000);
+      if (error) throw error;
+      return data || [];
+    }
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/sjus_transactions?select=id,created_at,payload&order=created_at.desc&limit=1000`, {
+      headers: restHeaders()
+    });
+    if (!res.ok) throw new Error('TX fetch HTTP ' + res.status);
+    return await res.json();
+  }
+
+  async function dbUpsertTx(tx) {
+    const row = { id: tx.id, payload: tx };
+    if (sb) {
+      const { error } = await sb.from('sjus_transactions').upsert(row, { onConflict: 'id' });
+      if (error) throw error;
+      return;
+    }
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/sjus_transactions?on_conflict=id`, {
+      method: 'POST',
+      headers: restHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
+      body: JSON.stringify(row)
+    });
+    if (!res.ok) throw new Error('TX upsert HTTP ' + res.status);
+  }
+
+  function mergeTxList(cloudRows) {
+    const byId = new Map();
+    state.txs.forEach(t => { if (t && t.id) byId.set(t.id, t); });
+    let changed = false;
+    (cloudRows || []).forEach(r => {
+      const t = r && r.payload ? r.payload : null;
+      if (!t || !t.id) return;
+      if (pending.txs.includes(t.id)) return; // jangan timpa perubahan lokal yg belum terkirim
+      const existing = byId.get(t.id);
+      if (!existing) {
+        byId.set(t.id, t);
+        changed = true;
+      } else {
+        const extUpd = existing.updatedAt || Date.parse(existing.date) || 0;
+        const cldUpd = t.updatedAt || Date.parse(t.date) || 0;
+        if (cldUpd > extUpd || (!existing.void && t.void)) {
+          byId.set(t.id, t);
+          changed = true;
+        }
+      }
+    });
+    if (changed) {
+      state.txs = Array.from(byId.values()).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    }
+    return changed;
+  }
+
+  function applyCloudKvRow(row) {
+    if (!row || !row.key) return false;
+    const key = row.key;
+    const allowed = IS_CUSTOMER_URL ? CUST_SYNC_KEYS : SYNC_KEYS;
+    if (!allowed.includes(key)) return false;
+    if (pending.kv.includes(key)) return false;
+
+    const val = key === 'branding'
+      ? Object.assign({}, DEFAULT_DATA.branding, row.value || {})
+      : row.value;
+    if (key === 'branding') val.wa = normalizeWa(val.wa) || DEFAULT_DATA.branding.wa;
+
+    const prevJson = JSON.stringify(state[key]);
+    const nextJson = JSON.stringify(val);
+    if (prevJson === nextJson) return false;
+    state[key] = val;
+    return true;
+  }
+
+  function refreshVisibleUI(kvChangedKeys, txChanged) {
+    if (IS_CUSTOMER_URL || !el('cust-shell').classList.contains('hidden')) {
+      renderCustomer();
+    }
+    if (IS_CUSTOMER_URL) return;
+
+    if (kvChangedKeys.has('branding') || txChanged) renderHeader();
+    if (activeTab === 'kasir' && kvChangedKeys.has('menus')) renderPos();
+    if (activeTab === 'laporan' && (txChanged || kvChangedKeys.has('expenses'))) renderReport();
+    if (activeTab === 'stok' && kvChangedKeys.has('stocks')) renderStock();
+    if (activeTab === 'menu' && kvChangedKeys.has('menus')) renderMenuManage();
+    if (activeTab === 'setting') {
+      if (kvChangedKeys.has('members')) renderSettingMembers();
+      if (kvChangedKeys.has('branding') && document.activeElement !== el('set-wa') && document.activeElement !== el('set-url')) {
+        el('set-wa').value = state.branding.wa;
+        el('set-url').value = state.branding.webUrl;
+      }
+    }
+  }
+
+  function updateSyncUI() {
+    const badge = el('hdr-sync-badge');
+    const txt = el('sync-state-txt');
+    const last = el('sync-last-txt');
+    const pend = el('sync-pending-txt');
+    const pCount = pending.txs.length + pending.kv.length;
+
+    const map = {
+      realtime: { pill: pCount ? `🔄 ${pCount}` : '🟢 Sync', cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30', label: 'Terhubung Real-Time' },
+      polling: { pill: pCount ? `🔄 ${pCount}` : '🟡 Sync', cls: 'bg-amber-500/15 text-amber-400 border-amber-500/30', label: 'Mode Polling (Aktif)' },
+      syncing: { pill: '⏳ Sync', cls: 'bg-sky-500/15 text-sky-400 border-sky-500/30', label: 'Menyinkronkan...' },
+      offline: { pill: pCount ? `🟠 ${pCount}` : '🔴 Offline', cls: 'bg-rose-500/15 text-rose-400 border-rose-500/30', label: 'Offline (Tersimpan Lokal)' },
+      connecting: { pill: '⏳ Sync', cls: 'bg-slate-800 text-slate-300 border-slate-700', label: 'Menghubungkan...' }
+    };
+    const info = map[syncStatus] || map.connecting;
+    if (badge) {
+      badge.textContent = info.pill;
+      badge.className = `px-2 py-1 rounded-full border text-[10px] font-bold active:scale-95 ${info.cls}`;
+    }
+    if (txt) txt.textContent = info.label;
+    if (last) last.textContent = lastSyncTime || '-';
+    if (pend) pend.textContent = `${pCount} item`;
+  }
+
+  async function flushPendingSync() {
+    if (IS_CUSTOMER_URL || isSyncing || !navigator.onLine) return;
+    if (!pending.txs.length && !pending.kv.length) return;
+    isSyncing = true;
+    syncStatus = 'syncing';
+    updateSyncUI();
+    try {
+      const txIds = [...pending.txs];
+      for (const id of txIds) {
+        const tx = state.txs.find(t => t.id === id);
+        if (!tx) {
+          pending.txs = pending.txs.filter(x => x !== id);
+          continue;
+        }
+        const updSnap = tx.updatedAt || 0;
+        await dbUpsertTx(tx);
+        const cur = state.txs.find(t => t.id === id);
+        if (!cur || (cur.updatedAt || 0) === updSnap) {
+          pending.txs = pending.txs.filter(x => x !== id);
+        }
+      }
+      const keys = [...pending.kv];
+      for (const k of keys) {
+        const seqSnap = kvDirtySeq[k] || 0;
+        await dbUpsertKv(k, state[k]);
+        if ((kvDirtySeq[k] || 0) === seqSnap) {
+          pending.kv = pending.kv.filter(x => x !== k);
+        }
+      }
+      savePending();
+      lastSyncTime = localTimeStr(new Date().toISOString()) + ' WIB';
+      syncStatus = realtimeChannel && realtimeChannel.state === 'joined' ? 'realtime' : 'polling';
+    } catch (e) {
+      syncStatus = navigator.onLine ? 'polling' : 'offline';
+    } finally {
+      isSyncing = false;
+      updateSyncUI();
+    }
+  }
+
+  async function syncAll(manual = false) {
+    if (isSyncing) return;
+    if (!navigator.onLine) {
+      syncStatus = 'offline';
+      updateSyncUI();
+      if (manual) alert('HP sedang offline. Perubahan tetap tersimpan lokal dan akan otomatis terkirim saat sinyal balik.');
+      return;
+    }
+
+    isSyncing = true;
+    syncStatus = 'syncing';
+    updateSyncUI();
+
+    try {
+      // 1) Push pending local edits dulu (khusus mode Kasir/Owner)
+      if (!IS_CUSTOMER_URL) {
+        const txIds = [...pending.txs];
+        for (const id of txIds) {
+          const tx = state.txs.find(t => t.id === id);
+          if (!tx) { pending.txs = pending.txs.filter(x => x !== id); continue; }
+          const updSnap = tx.updatedAt || 0;
+          await dbUpsertTx(tx);
+          const cur = state.txs.find(t => t.id === id);
+          if (!cur || (cur.updatedAt || 0) === updSnap) pending.txs = pending.txs.filter(x => x !== id);
+        }
+        const keys = [...pending.kv];
+        for (const k of keys) {
+          const seqSnap = kvDirtySeq[k] || 0;
+          await dbUpsertKv(k, state[k]);
+          if ((kvDirtySeq[k] || 0) === seqSnap) pending.kv = pending.kv.filter(x => x !== k);
+        }
+        savePending();
+      }
+
+      // 2) Pull master data dari cloud
+      const pullKeys = IS_CUSTOMER_URL ? CUST_SYNC_KEYS : SYNC_KEYS;
+      const kvRows = await dbFetchKv(pullKeys);
+      const kvChangedKeys = new Set();
+
+      if (!IS_CUSTOMER_URL && kvRows.length === 0 && hadLocalData) {
+        // Seed pertama kali dari HP Owner (yang sudah punya data lokal)
+        for (const k of SYNC_KEYS) await dbUpsertKv(k, state[k]);
+        for (const t of state.txs) await dbUpsertTx(t);
+        hadLocalData = true;
+      } else {
+        kvRows.forEach(r => {
+          if (applyCloudKvRow(r)) kvChangedKeys.add(r.key);
+        });
+      }
+
+      // 3) Pull transaksi (khusus mode Kasir/Owner)
+      let txChanged = false;
+      if (!IS_CUSTOMER_URL) {
+        const txRows = await dbFetchTxs();
+        txChanged = mergeTxList(txRows);
+      }
+
+      if (kvChangedKeys.size > 0 || txChanged) {
+        saveState();
+        refreshVisibleUI(kvChangedKeys, txChanged);
+      }
+      lastSyncTime = localTimeStr(new Date().toISOString()) + ' WIB';
+      syncStatus = realtimeChannel && realtimeChannel.state === 'joined' ? 'realtime' : 'polling';
+    } catch (e) {
+      syncStatus = navigator.onLine ? 'polling' : 'offline';
+      if (manual) alert('Gagal sync sementara. Pastikan internet lancar lalu coba lagi.');
+    } finally {
+      isSyncing = false;
+      updateSyncUI();
+    }
+  }
+
+  async function forceUploadAllLocal() {
+    if (IS_CUSTOMER_URL) return;
+    isSyncing = true;
+    syncStatus = 'syncing';
+    updateSyncUI();
+    try {
+      for (const k of SYNC_KEYS) await dbUpsertKv(k, state[k]);
+      for (const t of state.txs) await dbUpsertTx(t);
+      pending = { txs: [], kv: [] };
+      savePending();
+      lastSyncTime = localTimeStr(new Date().toISOString()) + ' WIB';
+      syncStatus = realtimeChannel && realtimeChannel.state === 'joined' ? 'realtime' : 'polling';
+      alert('Berhasil upload semua data lokal ke Supabase Cloud!');
+    } catch (e) {
+      syncStatus = 'polling';
+      alert('Gagal upload ke cloud: ' + (e.message || e));
+    } finally {
+      isSyncing = false;
+      updateSyncUI();
+    }
+  }
+
+  function initSupabase() {
+    try {
+      if (window.supabase && typeof window.supabase.createClient === 'function') {
+        sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+          auth: { persistSession: false, autoRefreshToken: false }
+        });
+        const ch = sb.channel('sjus-realtime')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'sjus_kv' }, payload => {
+            if (!payload.new) return;
+            if (applyCloudKvRow(payload.new)) {
+              saveState();
+              refreshVisibleUI(new Set([payload.new.key]), false);
+              lastSyncTime = localTimeStr(new Date().toISOString()) + ' WIB';
+              updateSyncUI();
+            }
+          });
+        if (!IS_CUSTOMER_URL) {
+          ch.on('postgres_changes', { event: '*', schema: 'public', table: 'sjus_transactions' }, payload => {
+            if (!payload.new) return;
+            if (mergeTxList([payload.new])) {
+              saveState();
+              refreshVisibleUI(new Set(), true);
+              lastSyncTime = localTimeStr(new Date().toISOString()) + ' WIB';
+              updateSyncUI();
+            }
+          });
+        }
+        realtimeChannel = ch.subscribe(status => {
+          if (status === 'SUBSCRIBED') {
+            syncStatus = 'realtime';
+            updateSyncUI();
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            if (syncStatus === 'realtime') {
+              syncStatus = navigator.onLine ? 'polling' : 'offline';
+              updateSyncUI();
+            }
+          }
+        });
+      }
+    } catch (e) {
+      sb = null;
+    }
+
+    syncAll(false);
+    setInterval(() => {
+      if (!document.hidden && navigator.onLine) syncAll(false);
+    }, 15000);
+    window.addEventListener('online', () => syncAll(false));
+    window.addEventListener('offline', () => { syncStatus = 'offline'; updateSyncUI(); });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && navigator.onLine) syncAll(false);
+    });
+  }
+
+  // ==================== UI HELPERS ====================
   function cupSvg(color, size = 72) {
     return `<svg width="${size}" height="${size}" viewBox="0 0 80 90" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path d="M46 6L52 24" stroke="#0F766E" stroke-width="5" stroke-linecap="round"/>
-      <path d="M18 28H62L55 80C54.6 83 52 85 49 85H31C28 85 25.4 83 25 80L18 28Z" fill="${color}" fill-opacity="0.92"/>
+      <path d="M18 28H62L55 80C54.6 83 52 85 49 85H31C28 85 25.4 83 25 80L18 28Z" fill="${esc(color)}" fill-opacity="0.92"/>
       <path d="M22 36H58L53 78H27L22 36Z" fill="white" fill-opacity="0.16"/>
       <rect x="28" y="34" width="10" height="10" rx="2" fill="white" fill-opacity="0.45"/>
       <rect x="42" y="38" width="9" height="9" rx="2" fill="white" fill-opacity="0.35"/>
@@ -346,18 +810,17 @@
     </svg>`;
   }
 
-  function compressImage(file, cb) {
+  function compressImage(file, cb, max = 360, quality = 0.68) {
     const reader = new FileReader();
     reader.onload = e => {
       const img = new Image();
       img.onload = () => {
         const c = document.createElement('canvas');
-        const max = 420;
         const scale = Math.min(1, max / Math.max(img.width, img.height));
         c.width = img.width * scale;
         c.height = img.height * scale;
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        cb(c.toDataURL('image/jpeg', 0.72));
+        cb(c.toDataURL('image/jpeg', quality));
       };
       img.src = e.target.result;
     };
@@ -373,7 +836,7 @@
     el('modal-backdrop').classList.remove('hidden');
   }
   function closeModal() {
-    if (qrScanner) { try { qrScanner.stop(); } catch (e) {} qrScanner = null; }
+    if (qrScanner) { try { Promise.resolve(qrScanner.stop()).catch(() => {}); } catch (e) {} qrScanner = null; }
     el('modal-backdrop').classList.add('hidden');
   }
   el('modal-backdrop').onclick = e => { if (e.target === el('modal-backdrop')) closeModal(); };
@@ -381,14 +844,16 @@
   // ==================== RENDER HEADER & TABS ====================
   function renderHeader() {
     el('hdr-store-name').textContent = state.branding.name;
-    el('hdr-sub').textContent = `${todayStr()} • ${state.currentUser.name} (${state.currentUser.role})`;
+    el('hdr-sub').textContent = `${todayStr()} • ${currentUser.name} (${currentUser.role})`;
     const wrap = el('hdr-logo-wrap');
     wrap.innerHTML = state.branding.logo
       ? `<img src="${state.branding.logo}" class="w-full h-full object-cover" />`
       : 'S-JUS';
-    const todayCups = state.txs.filter(t => !t.void && t.date.startsWith(todayStr()))
+    const today = todayStr();
+    const todayCups = state.txs.filter(t => !t.void && localDateStr(new Date(t.date)) === today)
       .reduce((s, t) => s + t.items.reduce((a, b) => a + b.qty, 0), 0);
     el('hdr-cup-badge').textContent = `${todayCups} Cup`;
+    updateSyncUI();
   }
 
   function switchTab(tab) {
@@ -413,7 +878,7 @@
   function renderPos() {
     const cats = ['Semua', ...new Set(state.menus.map(m => m.cat))];
     el('pos-cats').innerHTML = cats.map(c => `
-      <button onclick="window._setPosCat('${c}')" class="px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 ${posCat === c ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-800'}">${c}</button>
+      <button data-cat="${esc(c)}" onclick="window._setPosCatEnc(this.dataset.cat)" class="px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 ${posCat === c ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-800'}">${esc(c)}</button>
     `).join('');
 
     const q = (el('pos-search').value || '').toLowerCase();
@@ -421,12 +886,12 @@
     el('pos-grid').innerHTML = list.map(m => {
       const inCart = cart.filter(c => c.id === m.id).reduce((s, c) => s + c.qty, 0);
       return `
-        <button onclick="window._addPos('${m.id}')" class="text-left bg-slate-900 border ${inCart ? 'border-emerald-500' : 'border-slate-800'} rounded-2xl p-3 relative active:scale-95 transition">
+        <button data-id="${esc(m.id)}" onclick="window._addPos(this.dataset.id)" class="text-left bg-slate-900 border ${inCart ? 'border-emerald-500' : 'border-slate-800'} rounded-2xl p-3 relative active:scale-95 transition">
           ${inCart ? `<span class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-emerald-500 text-slate-950 text-xs font-black flex items-center justify-center">${inCart}</span>` : ''}
           <div class="w-full h-24 rounded-xl bg-slate-950/60 flex items-center justify-center overflow-hidden mb-2">
             ${m.img ? `<img src="${m.img}" class="w-full h-full object-cover" />` : cupSvg(m.color, 64)}
           </div>
-          <p class="font-bold text-xs text-white truncate">${m.name}</p>
+          <p class="font-bold text-xs text-white truncate">${esc(m.name)}</p>
           <p class="text-emerald-400 font-black text-xs mt-0.5">${fmtRp(m.price)}</p>
         </button>`;
     }).join('');
@@ -438,7 +903,7 @@
     el('pos-cart-bar').classList.toggle('hidden', activeTab !== 'kasir' || qty === 0);
   }
 
-  window._setPosCat = c => { posCat = c; renderPos(); };
+  window._setPosCatEnc = c => { posCat = c; renderPos(); };
   window._addPos = id => {
     const m = state.menus.find(x => x.id === id);
     if (!m) return;
@@ -450,9 +915,13 @@
 
   function openCartModal(prefillPhone = '', prefillName = '') {
     let claimCount = 0;
+    let curPhone = prefillPhone;
+    let curName = prefillName;
+    let curMethod = 'Tunai';
+
     const renderModal = () => {
       const sub = cart.reduce((s, i) => s + i.qty * i.price, 0);
-      const phone = (el('ck-phone')?.value || prefillPhone).replace(/\D/g, '');
+      const phone = String(curPhone || '').replace(/\D/g, '');
       const member = state.members.find(m => m.phone === phone);
       const maxClaim = member ? Math.min(member.vouchers, cart.reduce((s, i) => s + i.qty, 0)) : 0;
       if (claimCount > maxClaim) claimCount = maxClaim;
@@ -468,8 +937,8 @@
           ${cart.map((c, idx) => `
             <div class="flex items-center justify-between bg-slate-950 p-2.5 rounded-xl border border-slate-800">
               <div>
-                <p class="text-xs font-bold">${c.name}</p>
-                <p class="text-[11px] text-slate-400">${fmtRp(c.price)} • ${c.note}</p>
+                <p class="text-xs font-bold">${esc(c.name)}</p>
+                <p class="text-[11px] text-slate-400">${fmtRp(c.price)} • ${esc(c.note)}</p>
               </div>
               <div class="flex items-center gap-2">
                 <button onclick="window._cartQty(${idx},-1)" class="w-7 h-7 rounded-lg bg-slate-800 font-bold">-</button>
@@ -482,8 +951,8 @@
         <div class="bg-slate-950 p-3 rounded-2xl border border-slate-800 space-y-2 mb-3">
           <p class="text-xs font-bold text-emerald-400">🏆 Member Loyalty (9+1 Gratis)</p>
           <div class="grid grid-cols-2 gap-2">
-            <input id="ck-phone" value="${phone}" placeholder="No. WA Pelanggan" class="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white" />
-            <input id="ck-name" value="${member ? member.name : prefillName}" placeholder="Nama Pelanggan" class="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white" />
+            <input id="ck-phone" value="${esc(phone)}" placeholder="No. WA Pelanggan" class="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white" />
+            <input id="ck-name" value="${esc(member ? member.name : curName)}" placeholder="Nama Pelanggan" class="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white" />
           </div>
           ${member ? `
             <div class="flex items-center justify-between text-xs pt-1">
@@ -503,8 +972,8 @@
           <div class="flex justify-between text-base font-black text-white"><span>TOTAL</span><span>${fmtRp(total)}</span></div>
           <div class="grid grid-cols-2 gap-2 pt-1">
             <select id="ck-method" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
-              <option value="Tunai">Tunai</option>
-              <option value="QRIS">QRIS</option>
+              <option value="Tunai" ${curMethod === 'Tunai' ? 'selected' : ''}>Tunai</option>
+              <option value="QRIS" ${curMethod === 'QRIS' ? 'selected' : ''}>QRIS</option>
             </select>
             <input id="ck-paid" type="number" value="${total}" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-bold" />
           </div>
@@ -516,7 +985,14 @@
         <button onclick="window._finishPay(${total},${discount},${claimCount})" class="w-full py-3 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm">✅ Selesaikan Pembayaran</button>
       `);
 
-      onEvent('ck-phone', 'change', () => { prefillPhone = el('ck-phone').value; renderModal(); });
+      onEvent('ck-phone', 'change', () => {
+        curPhone = el('ck-phone').value;
+        curName = el('ck-name').value;
+        curMethod = el('ck-method').value;
+        renderModal();
+      });
+      onEvent('ck-name', 'input', () => { curName = el('ck-name').value; });
+      onEvent('ck-method', 'change', () => { curMethod = el('ck-method').value; });
     };
 
     window._cartQty = (idx, d) => {
@@ -543,26 +1019,34 @@
         const sumStamps = m.stamps + added;
         m.vouchers += Math.floor(sumStamps / 9);
         m.stamps = sumStamps % 9;
+        markKvDirty('members');
       }
 
       // Potong Stok Cup otomatis
       const cupStock = state.stocks.find(s => s.id === 's1');
-      if (cupStock) cupStock.qty = Math.max(0, cupStock.qty - totalCups);
+      if (cupStock) {
+        cupStock.qty = Math.max(0, cupStock.qty - totalCups);
+        markKvDirty('stocks');
+      }
 
+      const nowIso = new Date().toISOString();
       const tx = {
-        id: 'SJUS-' + Math.random().toString(36).slice(2, 8).toUpperCase(),
-        date: new Date().toISOString(),
-        cashier: state.currentUser.name,
+        id: 'SJUS-' + Date.now().toString(36).slice(-4).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase(),
+        date: nowIso,
+        updatedAt: Date.now(),
+        cashier: currentUser.name,
         items: JSON.parse(JSON.stringify(cart)),
         total, discount, method, paid, change: Math.max(0, paid - total),
         phone, customer: name, void: false
       };
       state.txs.unshift(tx);
+      markTxDirty(tx.id);
       cart = [];
       saveState();
       renderHeader();
       renderPos();
       showReceipt(tx);
+      flushPendingSync();
     };
     renderModal();
   }
@@ -571,25 +1055,33 @@
     const text = `*${state.branding.name}*\nID: ${tx.id}\n${tx.items.map(i => `${i.qty}x ${i.name} (${fmtRp(i.qty*i.price)})`).join('\n')}\nTotal: *${fmtRp(tx.total)}*\nBayar (${tx.method}): ${fmtRp(tx.paid)}\nKembali: ${fmtRp(tx.change)}\nTerima kasih! 🥤`;
     openModal(`
       <div class="text-center space-y-1 mb-4">
-        <h3 class="font-black text-base">${state.branding.name}</h3>
-        <p class="text-[11px] text-slate-400">${tx.id} • ${tx.cashier}</p>
+        <h3 class="font-black text-base">${esc(state.branding.name)}</h3>
+        <p class="text-[11px] text-slate-400">${esc(tx.id)} • ${localDateStr(new Date(tx.date))} ${localTimeStr(tx.date)} • ${esc(tx.cashier)}</p>
         ${tx.void ? '<span class="inline-block px-2.5 py-0.5 rounded bg-rose-500/20 text-rose-400 text-[11px] font-bold">TRANSAKSI VOID</span>' : ''}
       </div>
       <div class="border-y border-dashed border-slate-700 py-3 space-y-1.5 text-xs mb-3">
-        ${tx.items.map(i => `<div class="flex justify-between"><span>${i.qty}x ${i.name}</span><span>${fmtRp(i.qty*i.price)}</span></div>`).join('')}
+        ${tx.items.map(i => `<div class="flex justify-between"><span>${i.qty}x ${esc(i.name)}</span><span>${fmtRp(i.qty*i.price)}</span></div>`).join('')}
       </div>
       <div class="space-y-1 text-xs mb-4">
         <div class="flex justify-between font-black text-sm"><span>TOTAL</span><span>${fmtRp(tx.total)}</span></div>
-        <div class="flex justify-between text-slate-400"><span>Bayar (${tx.method})</span><span>${fmtRp(tx.paid)}</span></div>
+        <div class="flex justify-between text-slate-400"><span>Bayar (${esc(tx.method)})</span><span>${fmtRp(tx.paid)}</span></div>
         <div class="flex justify-between text-emerald-400"><span>Kembalian</span><span>${fmtRp(tx.change)}</span></div>
       </div>
       <div class="grid grid-cols-2 gap-2 mb-2">
-        <button onclick="navigator.clipboard?.writeText(\`${text}\`);alert('Struk disalin!')" class="py-2.5 rounded-xl bg-slate-800 text-xs font-bold">Salin Struk</button>
-        <button onclick="alert('Mencetak ke Printer Thermal...')" class="py-2.5 rounded-xl bg-sky-600 text-xs font-bold">Cetak Thermal</button>
+        <button id="btn-copy-receipt" class="py-2.5 rounded-xl bg-slate-800 text-xs font-bold">Salin Struk</button>
+        <button id="btn-print-receipt" class="py-2.5 rounded-xl bg-sky-600 text-xs font-bold">Cetak Thermal</button>
       </div>
-      ${!tx.void ? `<button onclick="window._voidTx('${tx.id}')" class="w-full py-2 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 text-xs font-bold mb-2">Batalkan (Void Transaksi)</button>` : ''}
+      ${!tx.void ? `<button data-tx="${esc(tx.id)}" onclick="window._voidTx(this.dataset.tx)" class="w-full py-2 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 text-xs font-bold mb-2">Batalkan (Void Transaksi)</button>` : ''}
       <button onclick="window._closeModal()" class="w-full py-2.5 rounded-xl bg-slate-800 text-xs font-bold">Tutup</button>
     `);
+    onClick('btn-copy-receipt', () => {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => alert('Struk disalin!')).catch(() => prompt('Salin teks struk:', text));
+      } else {
+        prompt('Salin teks struk:', text);
+      }
+    });
+    onClick('btn-print-receipt', () => alert('Mencetak ke Printer Thermal...'));
   }
 
   window._voidTx = id => {
@@ -597,13 +1089,19 @@
     const tx = state.txs.find(t => t.id === id);
     if (!tx || tx.void) return;
     tx.void = true;
+    tx.updatedAt = Date.now();
     const cups = tx.items.reduce((s, i) => s + i.qty, 0);
     const cupStock = state.stocks.find(s => s.id === 's1');
-    if (cupStock) cupStock.qty += cups;
+    if (cupStock) {
+      cupStock.qty += cups;
+      markKvDirty('stocks');
+    }
+    markTxDirty(tx.id);
     saveState();
     renderHeader();
     if (activeTab === 'laporan') renderReport();
     showReceipt(tx);
+    flushPendingSync();
   };
 
   // ==================== IMPORT WA / SCAN QR ====================
@@ -643,8 +1141,9 @@
     let name = '', phone = '';
     const lines = txt.split('\n');
     lines.forEach(l => {
-      if (l.toLowerCase().startsWith('nama:')) name = l.split(':')[1].trim();
-      if (l.toLowerCase().startsWith('wa:')) phone = l.split(':')[1].replace(/\D/g, '');
+      const low = l.toLowerCase();
+      if (low.startsWith('nama:')) name = l.slice(l.indexOf(':') + 1).trim();
+      if (low.startsWith('wa:')) phone = l.slice(l.indexOf(':') + 1).replace(/\D/g, '');
       const m = l.match(/(\d+)x\s+([^(]+)(?:\(([^)]+)\))?/i);
       if (m) {
         const qty = parseInt(m[1], 10);
@@ -660,37 +1159,45 @@
   }
 
   // ==================== TAB 2: LAPORAN ====================
+  function inReportRange(dateStr) {
+    if (!dateStr) return false;
+    const today = todayStr();
+    const dStr = dateStr.length === 10 ? dateStr : localDateStr(new Date(dateStr));
+    if (repMode === 'daily') return dStr === today;
+    const d = new Date(dStr + 'T00:00:00');
+    const now = new Date(today + 'T23:59:59');
+    if (repMode === 'weekly') return (now - d) <= 7 * 86400000 && d <= now;
+    return d.getFullYear() === now.getFullYear();
+  }
+
   function renderReport() {
-    const now = new Date();
-    const valid = state.txs.filter(t => {
-      if (t.void) return false;
-      const d = new Date(t.date);
-      if (repMode === 'daily') return t.date.startsWith(todayStr());
-      if (repMode === 'weekly') return (now - d) <= 7 * 86400000;
-      return d.getFullYear() === now.getFullYear();
-    });
+    const valid = state.txs.filter(t => !t.void && inReportRange(t.date));
+    const validExp = state.expenses.filter(e => inReportRange(e.date));
     const omzet = valid.reduce((s, t) => s + t.total, 0);
     const cups = valid.reduce((s, t) => s + t.items.reduce((a, b) => a + b.qty, 0), 0);
-    const exp = state.expenses.reduce((s, e) => s + e.amount, 0);
+    const exp = validExp.reduce((s, e) => s + e.amount, 0);
     el('rep-omzet').textContent = fmtRp(omzet);
     el('rep-cups').textContent = `${cups} Cup`;
     el('rep-expense').textContent = fmtRp(exp);
     el('rep-profit').textContent = fmtRp(omzet - exp);
 
-    el('rep-tx-list').innerHTML = state.txs.slice(0, 20).map(t => `
-      <button onclick='window._openTx("${t.id}")' class="w-full text-left flex justify-between items-center p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+    el('rep-tx-list').innerHTML = state.txs.slice(0, 30).map(t => `
+      <button data-tx="${esc(t.id)}" onclick="window._openTx(this.dataset.tx)" class="w-full text-left flex justify-between items-center p-2.5 rounded-xl bg-slate-950 border border-slate-800">
         <div>
-          <p class="text-xs font-bold ${t.void ? 'line-through text-rose-400' : 'text-white'}">${t.id} • ${t.method}</p>
-          <p class="text-[11px] text-slate-400">${t.items.reduce((a,b)=>a+b.qty,0)} Cup • ${t.cashier}</p>
+          <p class="text-xs font-bold ${t.void ? 'line-through text-rose-400' : 'text-white'}">${esc(t.id)} • ${esc(t.method)}</p>
+          <p class="text-[11px] text-slate-400">${localDateStr(new Date(t.date))} ${localTimeStr(t.date)} • ${t.items.reduce((a,b)=>a+b.qty,0)} Cup • ${esc(t.cashier)}</p>
         </div>
         <span class="text-xs font-black ${t.void ? 'text-rose-400' : 'text-emerald-400'}">${fmtRp(t.total)}</span>
       </button>`).join('') || '<p class="text-xs text-slate-500 text-center py-4">Belum ada transaksi.</p>';
 
-    // Chart
     const byDay = {};
-    valid.forEach(t => { const k = t.date.slice(5, 10); byDay[k] = (byDay[k] || 0) + t.total; });
-    const labels = Object.keys(byDay).length ? Object.keys(byDay) : ['Hari ini'];
-    const vals = Object.keys(byDay).length ? Object.values(byDay) : [0];
+    valid.forEach(t => {
+      const k = localDateStr(new Date(t.date)).slice(5, 10);
+      byDay[k] = (byDay[k] || 0) + t.total;
+    });
+    const sortedKeys = Object.keys(byDay).sort();
+    const labels = sortedKeys.length ? sortedKeys : ['Hari ini'];
+    const vals = sortedKeys.length ? sortedKeys.map(k => byDay[k]) : [0];
     if (typeof Chart !== 'undefined') {
       el('rep-chart').classList.remove('hidden');
       el('rep-chart-fallback').classList.add('hidden');
@@ -709,8 +1216,8 @@
     el('stock-list').innerHTML = state.stocks.map((s, i) => `
       <div class="bg-slate-900 border ${s.qty <= s.min ? 'border-rose-500/60' : 'border-slate-800'} rounded-2xl p-3 flex justify-between items-center">
         <div>
-          <p class="text-xs font-bold text-white">${s.name}</p>
-          <p class="text-[11px] ${s.qty <= s.min ? 'text-rose-400 font-bold' : 'text-slate-400'}">Sisa: ${s.qty} ${s.unit}</p>
+          <p class="text-xs font-bold text-white">${esc(s.name)}</p>
+          <p class="text-[11px] ${s.qty <= s.min ? 'text-rose-400 font-bold' : 'text-slate-400'}">Sisa: ${s.qty} ${esc(s.unit)}</p>
         </div>
         <div class="flex gap-1.5">
           <button onclick="window._adjStock(${i},-10)" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold">-10</button>
@@ -718,7 +1225,13 @@
         </div>
       </div>`).join('');
   }
-  window._adjStock = (i, d) => { state.stocks[i].qty = Math.max(0, state.stocks[i].qty + d); saveState(); renderStock(); };
+  window._adjStock = (i, d) => {
+    state.stocks[i].qty = Math.max(0, state.stocks[i].qty + d);
+    markKvDirty('stocks');
+    saveState();
+    renderStock();
+    flushPendingSync();
+  };
 
   // ==================== TAB 4: MENU ====================
   function renderMenuManage() {
@@ -729,65 +1242,91 @@
             ${m.img ? `<img src="${m.img}" class="w-full h-full object-cover" />` : cupSvg(m.color, 40)}
           </div>
           <div class="min-w-0">
-            <p class="text-xs font-bold text-white truncate">${m.name}</p>
-            <p class="text-[11px] text-emerald-400 font-bold">${fmtRp(m.price)} • ${m.cat}</p>
+            <p class="text-xs font-bold text-white truncate">${esc(m.name)}</p>
+            <p class="text-[11px] text-emerald-400 font-bold">${fmtRp(m.price)} • ${esc(m.cat)}</p>
           </div>
         </div>
-        <button onclick="window._editMenu('${m.id}')" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold shrink-0">📷 Edit</button>
+        <button data-id="${esc(m.id)}" onclick="window._editMenu(this.dataset.id)" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold shrink-0">📷 Edit</button>
       </div>`).join('');
   }
 
   window._editMenu = id => {
     const m = id ? state.menus.find(x => x.id === id) : { id: 'm' + Date.now(), name: '', cat: 'Standar', price: 12000, color: '#10B981', desc: '', best: false, img: '' };
     let tempImg = m.img || '';
+    let loadingImg = false;
     openModal(`
       <h3 class="font-black text-base mb-3">${id ? 'Edit Menu & Foto' : 'Tambah Menu Baru'}</h3>
       <div class="space-y-2.5 text-xs">
-        <input id="em-name" value="${m.name}" placeholder="Nama Jus" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <input id="em-name" value="${esc(m.name)}" placeholder="Nama Jus" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
         <div class="grid grid-cols-2 gap-2">
           <input id="em-price" type="number" value="${m.price}" placeholder="Harga" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-          <input id="em-cat" value="${m.cat}" placeholder="Kategori" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <input id="em-cat" value="${esc(m.cat)}" placeholder="Kategori" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
         </div>
-        <input id="em-desc" value="${m.desc || ''}" placeholder="Deskripsi singkat" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <input id="em-desc" value="${esc(m.desc || '')}" placeholder="Deskripsi singkat" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <label class="flex items-center gap-2 text-slate-300 pt-1">
+          <input id="em-best" type="checkbox" ${m.best ? 'checked' : ''} class="accent-emerald-500" />
+          <span>Tampilkan di Paling Laris 🔥</span>
+        </label>
         <label class="block text-slate-400">Foto Produk (Galeri HP):</label>
         <input id="em-file" type="file" accept="image/*" class="w-full text-xs text-slate-300" />
+        <p id="em-file-status" class="text-[11px] text-emerald-400">${tempImg ? 'Foto aktif tersedia.' : ''}</p>
         <button id="em-save" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black mt-2">Simpan Menu</button>
       </div>
     `);
-    onEvent('em-file', 'change', e => { if (e.target.files[0]) compressImage(e.target.files[0], b64 => { tempImg = b64; }); });
+    onEvent('em-file', 'change', e => {
+      if (e.target.files[0]) {
+        loadingImg = true;
+        el('em-file-status').textContent = 'Memproses foto...';
+        compressImage(e.target.files[0], b64 => {
+          tempImg = b64;
+          loadingImg = false;
+          el('em-file-status').textContent = 'Foto siap disimpan ✓';
+        }, 360, 0.68);
+      }
+    });
     onClick('em-save', () => {
+      if (loadingImg) return alert('Tunggu sebentar, foto masih diproses...');
       m.name = el('em-name').value.trim() || 'Jus Baru';
       m.price = Number(el('em-price').value || 12000);
       m.cat = el('em-cat').value.trim() || 'Standar';
       m.desc = el('em-desc').value.trim();
+      m.best = !!el('em-best').checked;
       m.img = tempImg;
       if (!id) state.menus.push(m);
+      markKvDirty('menus');
       saveState();
       closeModal();
       renderMenuManage();
       renderPos();
+      flushPendingSync();
     });
   };
 
   // ==================== TAB 5: SETTING ====================
-  function renderSetting() {
-    el('set-wa').value = state.branding.wa;
-    el('set-url').value = state.branding.webUrl;
+  function renderSettingMembers() {
     el('set-member-count').textContent = `${state.members.length} Member`;
     el('set-member-list').innerHTML = state.members.map(m => `
       <div class="flex justify-between items-center bg-slate-950 px-3 py-2 rounded-xl text-xs">
-        <span><b>${m.name}</b> (${m.phone})</span>
+        <span><b>${esc(m.name)}</b> (${esc(m.phone)})</span>
         <span class="text-emerald-400 font-bold">${m.stamps}/9 • 🎁${m.vouchers}</span>
       </div>`).join('');
+  }
+  function renderSetting() {
+    el('set-wa').value = state.branding.wa;
+    el('set-url').value = state.branding.webUrl;
+    renderSettingMembers();
+    updateSyncUI();
   }
 
   // ==================== CUSTOMER MODE (FRESH BRIGHT) ====================
   function openCustomerMode() {
     el('app-shell').classList.add('hidden');
     el('cust-shell').classList.remove('hidden');
+    el('btn-back-pos').classList.toggle('hidden', IS_CUSTOMER_URL);
     renderCustomer();
   }
   function closeCustomerMode() {
+    if (IS_CUSTOMER_URL) return;
     el('cust-shell').classList.add('hidden');
     el('app-shell').classList.remove('hidden');
   }
@@ -802,29 +1341,29 @@
 
     const best = state.menus.filter(m => m.best);
     el('cust-bestseller').innerHTML = best.map(m => `
-      <div onclick="window._custDetail('${m.id}')" class="w-40 shrink-0 bg-white rounded-3xl p-2.5 border border-slate-200/80 shadow-sm active:scale-95 transition">
+      <div data-id="${esc(m.id)}" onclick="window._custDetail(this.dataset.id)" class="w-40 shrink-0 bg-white rounded-3xl p-2.5 border border-slate-200/80 shadow-sm active:scale-95 transition">
         <div class="h-28 rounded-2xl bg-emerald-50 flex items-center justify-center overflow-hidden mb-2 relative">
           <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-white/90 text-[10px] font-bold text-amber-600">🔥 Best</span>
           ${m.img ? `<img src="${m.img}" class="w-full h-full object-cover" />` : cupSvg(m.color, 72)}
         </div>
-        <p class="font-extrabold text-xs text-slate-900 truncate">${m.name}</p>
+        <p class="font-extrabold text-xs text-slate-900 truncate">${esc(m.name)}</p>
         <p class="text-emerald-600 font-black text-xs mt-0.5">${fmtRp(m.price)}</p>
       </div>`).join('');
 
     const cats = ['Semua', ...new Set(state.menus.map(m => m.cat))];
     el('cust-cats').innerHTML = cats.map(c => `
-      <button onclick="window._setCustCat('${c}')" class="px-4 py-1.5 rounded-full text-xs font-bold shrink-0 ${custCat === c ? 'bg-emerald-600 text-white' : 'bg-white text-slate-600 border border-slate-200'}">${c}</button>
+      <button data-cat="${esc(c)}" onclick="window._setCustCat(this.dataset.cat)" class="px-4 py-1.5 rounded-full text-xs font-bold shrink-0 ${custCat === c ? 'bg-emerald-600 text-white' : 'bg-white text-slate-600 border border-slate-200'}">${esc(c)}</button>
     `).join('');
 
     const q = (el('cust-search').value || '').toLowerCase();
     const list = state.menus.filter(m => (custCat === 'Semua' || m.cat === custCat) && m.name.toLowerCase().includes(q));
     el('cust-grid').innerHTML = list.map(m => `
-      <div onclick="window._custDetail('${m.id}')" class="bg-white rounded-3xl p-2.5 border border-slate-200/80 shadow-sm active:scale-95 transition">
+      <div data-id="${esc(m.id)}" onclick="window._custDetail(this.dataset.id)" class="bg-white rounded-3xl p-2.5 border border-slate-200/80 shadow-sm active:scale-95 transition">
         <div class="h-28 rounded-2xl bg-slate-50 flex items-center justify-center overflow-hidden mb-2">
           ${m.img ? `<img src="${m.img}" class="w-full h-full object-cover" />` : cupSvg(m.color, 72)}
         </div>
-        <p class="font-extrabold text-xs text-slate-900 truncate">${m.name}</p>
-        <p class="text-[10px] text-slate-500 truncate">${m.desc || ''}</p>
+        <p class="font-extrabold text-xs text-slate-900 truncate">${esc(m.name)}</p>
+        <p class="text-[10px] text-slate-500 truncate">${esc(m.desc || '')}</p>
         <div class="flex justify-between items-center mt-1.5">
           <span class="text-emerald-600 font-black text-xs">${fmtRp(m.price)}</span>
           <span class="w-7 h-7 rounded-full bg-emerald-600 text-white font-black flex items-center justify-center text-sm">+</span>
@@ -850,14 +1389,14 @@
           ${m.img ? `<img src="${m.img}" class="w-full h-full object-cover" />` : cupSvg(m.color, 110)}
         </div>
         <div class="flex justify-between items-start mb-1">
-          <h3 class="font-black text-base text-slate-900">${m.name}</h3>
+          <h3 class="font-black text-base text-slate-900">${esc(m.name)}</h3>
           <span class="font-black text-emerald-600">${fmtRp(m.price)}</span>
         </div>
-        <p class="text-xs text-slate-500 mb-3">${m.desc || ''}</p>
+        <p class="text-xs text-slate-500 mb-3">${esc(m.desc || '')}</p>
         <p class="text-xs font-bold text-slate-700 mb-2">Pilih Varian Gula & Es</p>
         <div class="grid grid-cols-2 gap-2 mb-4">
           ${['Normal', 'Less Sugar', 'No Ice', 'Gula Pisah'].map(v => `
-            <button onclick="window._setNote('${v}')" class="py-2 rounded-xl text-xs font-bold border ${note === v ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-slate-200 text-slate-600'}">${v}</button>
+            <button data-note="${esc(v)}" onclick="window._setNote(this.dataset.note)" class="py-2 rounded-xl text-xs font-bold border ${note === v ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-slate-200 text-slate-600'}">${v}</button>
           `).join('')}
         </div>
         <div class="flex items-center gap-3">
@@ -885,7 +1424,7 @@
     openModal(`
       <h3 class="font-black text-base text-slate-900 mb-3">Konfirmasi Pesanan</h3>
       <div class="space-y-2 mb-3">
-        ${custCart.map(c => `<div class="flex justify-between text-xs bg-slate-50 p-2.5 rounded-xl"><span><b>${c.qty}x ${c.name}</b> (${c.note})</span><span class="font-bold">${fmtRp(c.qty*c.price)}</span></div>`).join('')}
+        ${custCart.map(c => `<div class="flex justify-between text-xs bg-slate-50 p-2.5 rounded-xl"><span><b>${c.qty}x ${esc(c.name)}</b> (${esc(c.note)})</span><span class="font-bold">${fmtRp(c.qty*c.price)}</span></div>`).join('')}
       </div>
       <div class="space-y-2 mb-4">
         <input id="co-name" placeholder="Nama Kamu" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs" />
@@ -899,12 +1438,13 @@
       const name = el('co-name').value.trim() || 'Pelanggan';
       const phone = el('co-phone').value.trim() || '-';
       const txt = `ORDER S-JUS\nNama: ${name}\nWA: ${phone}\n${custCart.map(c => `- ${c.qty}x ${c.name} (${c.note})`).join('\n')}\nTotal: ${fmtRp(total)}`;
-      const waLink = `https://wa.me/${state.branding.wa}?text=${encodeURIComponent(txt)}`;
+      const waTarget = normalizeWa(state.branding.wa) || '6282261118686';
+      const waLink = `https://wa.me/${waTarget}?text=${encodeURIComponent(txt)}`;
       openModal(`
         <div class="text-center space-y-2">
           <h3 class="font-black text-base text-slate-900">Tunjukkan QR ini ke Kasir</h3>
           <div id="ticket-qr" class="flex justify-center py-3"></div>
-          <a href="${waLink}" target="_blank" class="block w-full py-3 rounded-2xl bg-emerald-600 text-white font-black text-sm">📲 Kirim Salinan ke WA Booth</a>
+          <a href="${esc(waLink)}" target="_blank" class="block w-full py-3 rounded-2xl bg-emerald-600 text-white font-black text-sm">📲 Kirim Salinan ke WA Booth</a>
           <button onclick="window._closeModal()" class="w-full py-2.5 rounded-2xl bg-slate-100 text-slate-700 font-bold text-xs">Tutup</button>
         </div>
       `, true);
@@ -915,6 +1455,114 @@
       renderCustomer();
     });
   });
+
+  // ==================== POSTER QR HELPER ====================
+  function drawRoundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(x, y, w, h, r);
+    } else {
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+  }
+
+  function downloadPosterPng() {
+    const c = el('poster-canvas'), ctx = c.getContext('2d');
+    const targetUrl = (state.branding.webUrl || '').trim() || 'https://dustmax555.github.io/S-jus/?mode=customer';
+
+    const drawCard = (qrEl) => {
+      ctx.fillStyle = '#064E3B';
+      ctx.fillRect(0, 0, 800, 1100);
+
+      ctx.fillStyle = '#FFFFFF';
+      drawRoundRect(ctx, 60, 190, 680, 770, 40);
+      ctx.fill();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 54px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(state.branding.name, 400, 100, 700);
+      ctx.font = '26px sans-serif';
+      ctx.fillText('SCAN UNTUK PESAN TANPA ANTRI 🥤', 400, 148, 700);
+
+      // Bingkai QR
+      ctx.strokeStyle = '#10B981';
+      ctx.lineWidth = 6;
+      drawRoundRect(ctx, 165, 240, 470, 470, 28);
+      ctx.stroke();
+
+      if (qrEl) {
+        ctx.drawImage(qrEl, 185, 260, 430, 430);
+      } else {
+        ctx.fillStyle = '#64748B';
+        ctx.font = 'bold 24px sans-serif';
+        ctx.fillText('QR belum termuat (cek koneksi)', 400, 480);
+      }
+
+      ctx.fillStyle = '#065F46';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.fillText('Arahkan kamera HP ke QR Code di atas', 400, 770, 620);
+
+      ctx.fillStyle = '#0F172A';
+      ctx.font = 'bold 34px sans-serif';
+      ctx.fillText(state.branding.promoTitle, 400, 855, 620);
+
+      ctx.font = '22px sans-serif';
+      ctx.fillStyle = '#64748B';
+      ctx.fillText(targetUrl, 400, 905, 620);
+
+      const a = document.createElement('a');
+      a.download = 'Poster-QR-SJUS.png';
+      a.href = c.toDataURL('image/png');
+      a.click();
+    };
+
+    if (typeof QRCode === 'undefined') {
+      drawCard(null);
+      return;
+    }
+
+    const tmp = document.createElement('div');
+    tmp.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;';
+    document.body.appendChild(tmp);
+    try {
+      new QRCode(tmp, {
+        text: targetUrl,
+        width: 430,
+        height: 430,
+        colorDark: '#064E3B',
+        colorLight: '#FFFFFF',
+        correctLevel: QRCode.CorrectLevel ? QRCode.CorrectLevel.H : 2
+      });
+    } catch (e) {
+      document.body.removeChild(tmp);
+      drawCard(null);
+      return;
+    }
+
+    setTimeout(() => {
+      const qrCanvas = tmp.querySelector('canvas');
+      const qrImg = tmp.querySelector('img');
+      if (qrCanvas) {
+        drawCard(qrCanvas);
+        document.body.removeChild(tmp);
+      } else if (qrImg && qrImg.complete) {
+        drawCard(qrImg);
+        document.body.removeChild(tmp);
+      } else if (qrImg) {
+        qrImg.onload = () => { drawCard(qrImg); document.body.removeChild(tmp); };
+        qrImg.onerror = () => { drawCard(null); document.body.removeChild(tmp); };
+      } else {
+        drawCard(null);
+        document.body.removeChild(tmp);
+      }
+    }, 80);
+  }
 
   // ==================== BINDINGS ====================
   window._closeModal = closeModal;
@@ -929,6 +1577,13 @@
 
   onEvent('pos-search', 'input', renderPos);
   onEvent('cust-search', 'input', renderCustomer);
+  onClick('hdr-sync-badge', () => syncAll(true));
+  onClick('btn-sync-now', () => syncAll(true));
+  onClick('btn-force-upload', () => {
+    const pin = prompt('Masukkan PIN Pemilik untuk Upload Semua Data Lokal ke Cloud:');
+    if (pin !== state.ownerPin) return alert('PIN Pemilik salah!');
+    if (confirm('Timpa data master di Cloud dengan data lokal HP ini?')) forceUploadAllLocal();
+  });
   onClick('btn-open-cart', () => openCartModal());
   onClick('btn-open-import', openImportModal);
   onClick('btn-add-menu', () => window._editMenu(null));
@@ -941,68 +1596,84 @@
     const qty = Number(prompt('Jumlah awal:', '100') || 0);
     const unit = prompt('Satuan (pcs/gr/ml):', 'pcs') || 'pcs';
     state.stocks.push({ id: 's' + Date.now(), name, qty, unit, min: 20 });
-    saveState(); renderStock();
+    markKvDirty('stocks');
+    saveState();
+    renderStock();
+    flushPendingSync();
   });
 
   onClick('btn-add-expense', () => {
     const note = prompt('Keterangan pengeluaran (contoh: Beli Alpukat):');
     if (!note) return;
     const amount = Number(prompt('Nominal (Rp):', '50000') || 0);
-    if (amount > 0) { state.expenses.push({ date: todayStr(), note, amount }); saveState(); renderReport(); }
+    if (amount > 0) {
+      state.expenses.push({ id: 'e' + Date.now() + Math.random().toString(36).slice(2, 5), date: todayStr(), note, amount });
+      markKvDirty('expenses');
+      saveState();
+      renderReport();
+      flushPendingSync();
+    }
   });
 
   onClick('btn-open-branding', () => {
     let tempLogo = state.branding.logo || '';
+    let loadingLogo = false;
     openModal(`
       <h3 class="font-black text-base mb-3">🎨 Edit Logo & Branding</h3>
       <div class="space-y-2.5 text-xs">
-        <input id="br-name" value="${state.branding.name}" placeholder="Nama Booth" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-        <input id="br-tag" value="${state.branding.tagline}" placeholder="Tagline" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-        <input id="br-promo" value="${state.branding.promoTitle}" placeholder="Judul Promo Member" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <input id="br-name" value="${esc(state.branding.name)}" placeholder="Nama Booth" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <input id="br-tag" value="${esc(state.branding.tagline)}" placeholder="Tagline" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <input id="br-promo" value="${esc(state.branding.promoTitle)}" placeholder="Judul Promo Member" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
         <label class="block text-slate-400">Upload Logo dari Galeri HP:</label>
         <input id="br-file" type="file" accept="image/*" class="w-full text-xs text-slate-300" />
+        <p id="br-file-status" class="text-[11px] text-emerald-400">${tempLogo ? 'Logo aktif tersedia.' : ''}</p>
         <button id="br-save" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black mt-2">Simpan Branding</button>
       </div>
     `);
-    onEvent('br-file', 'change', e => { if (e.target.files[0]) compressImage(e.target.files[0], b64 => { tempLogo = b64; }); });
+    onEvent('br-file', 'change', e => {
+      if (e.target.files[0]) {
+        loadingLogo = true;
+        el('br-file-status').textContent = 'Memproses logo...';
+        compressImage(e.target.files[0], b64 => {
+          tempLogo = b64;
+          loadingLogo = false;
+          el('br-file-status').textContent = 'Logo siap disimpan ✓';
+        }, 320, 0.72);
+      }
+    });
     onClick('br-save', () => {
+      if (loadingLogo) return alert('Tunggu sebentar, logo masih diproses...');
       state.branding.name = el('br-name').value.trim() || 'S-JUS Malang';
       state.branding.tagline = el('br-tag').value.trim();
       state.branding.promoTitle = el('br-promo').value.trim();
       state.branding.logo = tempLogo;
-      saveState(); closeModal(); renderHeader();
+      markKvDirty('branding');
+      saveState();
+      closeModal();
+      renderHeader();
+      flushPendingSync();
     });
   });
 
   onClick('btn-save-qr-set', () => {
-    state.branding.wa = el('set-wa').value.replace(/\D/g, '');
-    state.branding.webUrl = el('set-url').value.trim();
-    saveState(); alert('Pengaturan QR & WA tersimpan!');
+    state.branding.wa = normalizeWa(el('set-wa').value) || '6282261118686';
+    state.branding.webUrl = el('set-url').value.trim() || 'https://dustmax555.github.io/S-jus/?mode=customer';
+    el('set-wa').value = state.branding.wa;
+    markKvDirty('branding');
+    saveState();
+    flushPendingSync();
+    alert('Pengaturan QR & WA tersimpan dan disinkronkan!');
   });
 
-  onClick('btn-download-poster', () => {
-    const c = el('poster-canvas'), ctx = c.getContext('2d');
-    ctx.fillStyle = '#064E3B'; ctx.fillRect(0, 0, 800, 1100);
-    ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.roundRect(60, 180, 680, 760, 40); ctx.fill();
-    ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 54px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(state.branding.name, 400, 100);
-    ctx.font = '28px sans-serif'; ctx.fillText('SCAN UNTUK PESAN TANPA ANTRI 🥤', 400, 148);
-    ctx.fillStyle = '#0F172A'; ctx.font = 'bold 34px sans-serif';
-    ctx.fillText(state.branding.promoTitle, 400, 860);
-    ctx.font = '24px sans-serif'; ctx.fillStyle = '#64748B';
-    ctx.fillText(state.branding.webUrl, 400, 905);
-    const a = document.createElement('a');
-    a.download = 'Poster-QR-SJUS.png';
-    a.href = c.toDataURL('image/png');
-    a.click();
-  });
+  onClick('btn-download-poster', downloadPosterPng);
 
   onClick('btn-switch-user', () => {
     const pin = prompt('Masukkan PIN Karyawan / Pemilik (Default Pemilik: 1234, Kasir: 0000):');
     const found = state.staff.find(s => s.pin === pin);
     if (!found) return alert('PIN salah!');
-    state.currentUser = { name: found.name, role: found.role };
-    saveState(); renderHeader(); alert(`Login sebagai ${found.name} (${found.role})`);
+    saveCurrentUser({ name: found.name, role: found.role });
+    renderHeader();
+    alert(`Login di HP ini sebagai ${found.name} (${found.role})`);
   });
 
   onClick('btn-bt-connect', async () => {
@@ -1022,19 +1693,20 @@
   });
 
   onClick('btn-reset-data', () => {
-    const pin = prompt('Masukkan PIN Pemilik untuk Reset Semua Data:');
+    const pin = prompt('Masukkan PIN Pemilik untuk Reset Cache Lokal:');
     if (pin !== state.ownerPin) return alert('PIN Pemilik salah!');
-    if (confirm('Hapus semua transaksi & reset ke awal?')) {
+    if (confirm('Hapus cache lokal HP ini dan tarik ulang data terbaru dari Cloud Supabase? (Data di Cloud tetap aman)')) {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(PENDING_KEY);
       location.reload();
     }
   });
 
   // Init
   renderHeader();
-  const params = new URLSearchParams(location.search);
-  if (params.get('mode') === 'customer') openCustomerMode();
+  if (IS_CUSTOMER_URL) openCustomerMode();
   else switchTab('kasir');
+  initSupabase();
 })();
 </script>
 </body>
