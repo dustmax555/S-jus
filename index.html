@@ -20,6 +20,19 @@
 </head>
 <body class="bg-[#0B1120] text-slate-100 min-h-screen">
 
+<!-- ==================== LOCK OVERLAY (PEG. NONAKTIF) ==================== -->
+<div id="lock-screen" class="hidden fixed inset-0 z-[90] bg-[#0B1120] flex items-center justify-center p-6">
+  <div class="w-full max-w-sm bg-slate-900 border border-rose-500/50 rounded-3xl p-6 text-center space-y-4">
+    <div class="w-16 h-16 mx-auto rounded-2xl bg-rose-500/15 border border-rose-500/40 flex items-center justify-center text-3xl">🔒</div>
+    <h2 class="text-lg font-black text-white">Akses Dinonaktifkan</h2>
+    <p id="lock-reason" class="text-xs text-slate-300 leading-relaxed">Akun atau perangkat ini telah dinonaktifkan oleh Pemilik.</p>
+    <div class="space-y-2 pt-2">
+      <button id="btn-lock-relogin" class="w-full py-3 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm">Ganti Akun / Login Ulang</button>
+      <button id="btn-lock-recheck" class="w-full py-2.5 rounded-2xl bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs">Cek Ulang Status</button>
+    </div>
+  </div>
+</div>
+
 <!-- ==================== APP SHELL (KASIR DARK MODE) ==================== -->
 <div id="app-shell" class="max-w-md mx-auto min-h-screen flex flex-col relative">
   <!-- Header -->
@@ -31,7 +44,7 @@
         </div>
         <div class="min-w-0">
           <h1 id="hdr-store-name" class="font-bold text-sm text-white truncate">S-JUS Malang</h1>
-          <p id="hdr-sub" class="text-[11px] text-slate-400 truncate">Hari ini • Pemilik</p>
+          <p id="hdr-sub" class="text-[11px] text-slate-400 truncate">Hari ini • Belum Login</p>
         </div>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
@@ -63,6 +76,13 @@
         <button data-rep="weekly" class="rep-tab flex-1 py-1.5 text-xs font-bold rounded-lg text-slate-400">Mingguan</button>
         <button data-rep="yearly" class="rep-tab flex-1 py-1.5 text-xs font-bold rounded-lg text-slate-400">Tahunan</button>
       </div>
+
+      <div class="flex items-center gap-2">
+        <select id="rep-cashier-filter" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+          <option value="ALL">Semua Kasir</option>
+        </select>
+      </div>
+
       <div class="grid grid-cols-2 gap-2.5">
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3">
           <p class="text-[11px] text-slate-400">Omzet Bersih</p>
@@ -82,6 +102,12 @@
         </div>
       </div>
 
+      <!-- Rekap per Kasir -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3">
+        <h3 class="text-xs font-bold text-slate-300 mb-2">👤 Rekap per Kasir</h3>
+        <div id="rep-cashier-summary" class="space-y-2"></div>
+      </div>
+
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3">
         <div class="flex justify-between items-center mb-2">
           <h3 class="text-xs font-bold text-slate-300">Grafik Penjualan</h3>
@@ -91,6 +117,12 @@
           <canvas id="rep-chart"></canvas>
           <div id="rep-chart-fallback" class="hidden h-full flex items-end gap-2 pt-4"></div>
         </div>
+      </div>
+
+      <!-- Pengeluaran List -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3">
+        <h3 class="text-xs font-bold text-slate-300 mb-2">Daftar Pengeluaran</h3>
+        <div id="rep-expense-list" class="space-y-1.5"></div>
       </div>
 
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3">
@@ -119,13 +151,53 @@
 
     <!-- TAB 5: SETTING -->
     <section id="tab-setting" class="hidden space-y-3">
-      <!-- Branding -->
+      <!-- Akun Aktif HP Ini -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <div class="flex justify-between items-center">
+          <div>
+            <h3 class="font-bold text-sm text-white">🪪 Akun HP Ini</h3>
+            <p id="set-cur-user-txt" class="text-[11px] text-emerald-400 font-bold mt-0.5">-</p>
+            <p id="set-device-id-txt" class="text-[10px] text-slate-500">ID HP: -</p>
+          </div>
+          <button id="btn-switch-user" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold shrink-0">Ganti Akun</button>
+        </div>
+      </div>
+
+      <!-- Kelola Kasir & Perangkat (Owner Only) -->
+      <div id="owner-staff-card" class="bg-slate-900 border border-amber-500/40 rounded-2xl p-4 space-y-3">
+        <div class="flex justify-between items-center">
+          <h3 class="font-bold text-sm text-white">👥 Kelola Kasir & Blokir HP</h3>
+          <button id="btn-add-staff" class="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold">+ Kasir</button>
+        </div>
+        <p class="text-[11px] text-slate-400">Nonaktifkan pegawai resign agar APK-nya otomatis terkunci & tidak bisa transaksi/ubah data.</p>
+        <div id="set-staff-list" class="space-y-2"></div>
+        <div class="pt-2 border-t border-slate-800 space-y-2">
+          <div class="flex justify-between items-center">
+            <h4 class="text-xs font-bold text-slate-300">📱 Perangkat (HP) Pernah Login</h4>
+            <button id="btn-change-owner-pin" class="text-[11px] text-amber-400 font-bold">Ganti PIN Pemilik</button>
+          </div>
+          <div id="set-device-list" class="space-y-1.5 max-h-48 overflow-y-auto"></div>
+        </div>
+      </div>
+
+      <!-- Printer Bluetooth -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <h3 class="font-bold text-sm text-white">🖨️ Printer Thermal Bluetooth</h3>
+        <p id="bt-status" class="text-[11px] text-slate-400">Printer: Belum dipilih</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-bt-connect" class="py-2 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-400 text-xs font-bold">Pilih Printer BT</button>
+          <button id="btn-bt-test" class="py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold">Tes Print</button>
+        </div>
+        <p class="text-[10px] text-slate-500">Pengaturan printer tersimpan lokal per HP. Template struk & lebar kertas (58/80mm) ada di tombol Branding di bawah dan otomatis sinkron ke semua HP.</p>
+      </div>
+
+      <!-- Branding & Template Struk -->
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
         <div class="flex justify-between items-center">
-          <h3 class="font-bold text-sm text-white">🎨 Logo & Branding Booth</h3>
+          <h3 class="font-bold text-sm text-white">🎨 Logo, Branding & Struk</h3>
           <button id="btn-open-branding" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-xs font-bold">Edit</button>
         </div>
-        <p class="text-xs text-slate-400">Ubah nama booth, logo dari galeri HP, tagline, dan teks promo member.</p>
+        <p class="text-xs text-slate-400">Ubah nama booth, logo, header/footer struk, lebar kertas (58/80mm), dan teks promo member.</p>
       </div>
 
       <!-- QR Booth & Self Order -->
@@ -134,7 +206,7 @@
         <div class="space-y-2">
           <label class="block text-[11px] text-slate-400">No. WhatsApp Booth (contoh: 6282261118686)</label>
           <input id="set-wa" type="text" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
-          <label class="block text-[11px] text-slate-400">URL Web Menu (GitHub Pages / Netlify)</label>
+          <label class="block text-[11px] text-slate-400">URL Web Menu (GitHub Pages)</label>
           <input id="set-url" type="text" placeholder="https://dustmax555.github.io/S-jus/?mode=customer" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
         </div>
         <div class="grid grid-cols-2 gap-2">
@@ -156,7 +228,7 @@
         </div>
         <div class="grid grid-cols-2 gap-2">
           <button id="btn-sync-now" class="py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold">🔄 Sync Sekarang</button>
-          <button id="btn-force-upload" class="py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold">⬆️ Upload Lokal (PIN)</button>
+          <button id="btn-force-upload" class="py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold">⬆️ Upload Lokal</button>
         </div>
       </div>
 
@@ -169,22 +241,12 @@
         <div id="set-member-list" class="space-y-1.5 max-h-40 overflow-y-auto"></div>
       </div>
 
-      <!-- Karyawan & Printer -->
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
-        <h3 class="font-bold text-sm text-white">👤 Karyawan & Printer Thermal</h3>
-        <div class="flex gap-2">
-          <button id="btn-switch-user" class="flex-1 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold">Ganti Akun / PIN</button>
-          <button id="btn-bt-connect" class="flex-1 py-2 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-400 text-xs font-bold">🖨️ Connect BT</button>
-        </div>
-        <p id="bt-status" class="text-[11px] text-slate-400">Printer: Mode Simulasi (Belum terhubung)</p>
-      </div>
-
       <!-- Backup & Reset -->
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
         <h3 class="font-bold text-sm text-white">💾 Backup & Keamanan Data</h3>
         <div class="grid grid-cols-2 gap-2">
           <button id="btn-export-json" class="py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold">Export JSON</button>
-          <button id="btn-reset-data" class="py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 text-xs font-bold">Reset Lokal (PIN)</button>
+          <button id="btn-reset-data" class="py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 text-xs font-bold">Refresh dari Cloud</button>
         </div>
       </div>
     </section>
@@ -285,12 +347,15 @@
   // ==================== CONFIG SUPABASE ====================
   const SUPABASE_URL = 'https://qxhoaramkcbmkzjtvutr.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_Sef3nJ_a8e8nk_a2Fpu6Ww_31kEwsZu';
-  const SYNC_KEYS = ['branding', 'menus', 'stocks', 'members', 'expenses', 'staff', 'ownerPin'];
+  const SYNC_KEYS = ['branding', 'menus', 'stocks', 'members', 'expenses', 'staff', 'devices', 'ownerPin'];
   const CUST_SYNC_KEYS = ['branding', 'menus'];
 
   const STORAGE_KEY = 'sjus_pos_v5_data';
   const USER_KEY = 'sjus_pos_v5_user';
+  const DEVICE_ID_KEY = 'sjus_pos_v5_device_id';
+  const PRINTER_KEY = 'sjus_pos_v5_printer';
   const PENDING_KEY = 'sjus_pos_v5_pending';
+  const META_KEY = 'sjus_pos_v5_kvmeta';
 
   const params = new URLSearchParams(location.search);
   const IS_CUSTOMER_URL = params.get('mode') === 'customer';
@@ -318,6 +383,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[ch]));
+  const asciiClean = s => String(s ?? '').replace(/[^\x20-\x7E\n]/g, '').trim();
   const el = id => document.getElementById(id);
   const onClick = (id, fn) => { const n = el(id); if (n) n.onclick = fn; };
   const onEvent = (id, ev, fn) => { const n = el(id); if (n) n.addEventListener(ev, fn); };
@@ -327,15 +393,19 @@
       name: 'S-JUS Malang',
       tagline: '🟢 Buka • Fresh Made to Order',
       promoTitle: 'Beli 9 Cup Gratis 1 Cup!',
+      receiptHeader: 'Fresh Made to Order',
+      receiptFooter: 'Terima kasih sudah jajan di S-JUS!',
+      paperCols: 32,
       logo: '',
       wa: '6282261118686',
       webUrl: 'https://dustmax555.github.io/S-jus/?mode=customer'
     },
     ownerPin: '1234',
     staff: [
-      { name: 'Sofyan', role: 'Pemilik', pin: '1234' },
-      { name: 'Kasir 1', role: 'Karyawan', pin: '0000' }
+      { id: 'st-owner', name: 'Sofyan', phone: '6282261118686', role: 'Pemilik', pin: '1234', active: true },
+      { id: 'st-k1', name: 'Kasir 1', phone: '', role: 'Karyawan', pin: '0000', active: true }
     ],
+    devices: [],
     menus: [
       { id: 'm1', name: 'Jus Alpukat', cat: 'Standar', price: 12000, color: '#65A30D', desc: 'Alpukat mentega lembut + susu cokelat', best: true, img: '' },
       { id: 'm2', name: 'Jus Mangga', cat: 'Standar', price: 12000, color: '#F59E0B', desc: 'Mangga harum manis segar', best: false, img: '' },
@@ -345,7 +415,7 @@
       { id: 'm6', name: 'Jus Semangka', cat: 'Standar', price: 12000, color: '#EF4444', desc: 'Semangka merah tanpa biji', best: false, img: '' },
       { id: 'm7', name: 'Alpukat Murni', cat: 'Premium', price: 15000, color: '#4D7C0F', desc: 'Ekstra alpukat tebal + glaze cokelat', best: true, img: '' },
       { id: 'm8', name: 'Durian Murni', cat: 'Premium', price: 15000, color: '#EAB308', desc: 'Daging durian asli creamy', best: true, img: '' },
-      { id: 'm9', name: 'Mango Matcha', cat: 'Signature', price: 18000, color: '#10B981', desc: '3 layer mangga, susu & matcha Jepang', best: true, img: '' },
+      { id: 'm9', name: 'Mango Matcha', cat: 'Signature', price: 18000, color: '#10B981', desc: '3 layer mangga, susu & matcha', best: true, img: '' },
       { id: 'm10', name: 'Dragon Cheese', cat: 'Signature', price: 18000, color: '#BE185D', desc: 'Buah naga + foam keju gurih', best: false, img: '' }
     ],
     stocks: [
@@ -355,34 +425,64 @@
       { id: 's4', name: 'Gula Cair', qty: 3000, unit: 'ml', min: 500 },
       { id: 's5', name: 'Es Batu Kristal', qty: 10000, unit: 'gr', min: 2000 }
     ],
-    members: [
-      { phone: '081234567890', name: 'Mbak Dinda', stamps: 8, vouchers: 1 }
-    ],
+    members: [],
     txs: [],
     expenses: []
   };
 
+  function normalizeStaffList(arr) {
+    if (!Array.isArray(arr) || arr.length === 0) return JSON.parse(JSON.stringify(DEFAULT_DATA.staff));
+    return arr.map((s, i) => ({
+      id: s.id || (s.role === 'Pemilik' ? 'st-owner' : 'st-' + i),
+      name: String(s.name || ('Kasir ' + (i + 1))).trim(),
+      phone: normalizeWa(s.phone || ''),
+      role: s.role === 'Pemilik' ? 'Pemilik' : 'Karyawan',
+      pin: String(s.pin ?? ''),
+      active: s.active !== false
+    }));
+  }
+
   let hadLocalData = false;
+  let deviceId = loadDeviceId();
   let state = loadState();
   let currentUser = loadCurrentUser();
+  let printerCfg = loadPrinterCfg();
   let pending = loadPending();
+  let kvMeta = loadMeta();
   let kvDirtySeq = {};
 
   let activeTab = 'kasir';
   let posCat = 'Semua';
   let custCat = 'Semua';
   let repMode = 'daily';
+  let repCashierFilter = 'ALL';
   let cart = [];
   let custCart = [];
   let chartInstance = null;
   let qrScanner = null;
+  let isLockedOut = false;
+  let modalLocked = false;
+  let lastHeartbeatTs = 0;
 
   // Cloud Sync state
   let sb = null;
-  let syncStatus = 'connecting'; // 'realtime' | 'polling' | 'syncing' | 'offline' | 'connecting'
+  let syncStatus = 'connecting';
   let lastSyncTime = '';
   let isSyncing = false;
   let realtimeChannel = null;
+
+  function loadDeviceId() {
+    try {
+      let id = localStorage.getItem(DEVICE_ID_KEY);
+      if (!id) {
+        id = 'HP-' + Math.random().toString(36).slice(2, 6).toUpperCase() + Date.now().toString(36).slice(-2).toUpperCase();
+        localStorage.setItem(DEVICE_ID_KEY, id);
+      }
+      return id;
+    } catch (e) {
+      return 'HP-TEMP';
+    }
+  }
 
   function loadState() {
     try {
@@ -394,7 +494,15 @@
       const merged = Object.assign(base, parsed);
       merged.branding = Object.assign({}, DEFAULT_DATA.branding, parsed.branding || {});
       merged.branding.wa = normalizeWa(merged.branding.wa) || DEFAULT_DATA.branding.wa;
-      delete merged.currentUser; // currentUser disimpan terpisah per HP
+      merged.branding.paperCols = Number(merged.branding.paperCols) === 48 ? 48 : 32;
+      merged.staff = normalizeStaffList(parsed.staff);
+      merged.devices = Array.isArray(parsed.devices) ? parsed.devices : [];
+      merged.expenses = Array.isArray(parsed.expenses) ? parsed.expenses : [];
+      merged.members = Array.isArray(parsed.members) ? parsed.members : [];
+      merged.stocks = Array.isArray(parsed.stocks) ? parsed.stocks : DEFAULT_DATA.stocks;
+      merged.menus = Array.isArray(parsed.menus) ? parsed.menus : DEFAULT_DATA.menus;
+      merged.txs = Array.isArray(parsed.txs) ? parsed.txs : [];
+      delete merged.currentUser;
       return merged;
     } catch (e) {
       return JSON.parse(JSON.stringify(DEFAULT_DATA));
@@ -407,21 +515,45 @@
   function loadCurrentUser() {
     try {
       const saved = localStorage.getItem(USER_KEY);
-      if (saved) return JSON.parse(saved);
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed.currentUser && parsed.currentUser.name) {
-          localStorage.setItem(USER_KEY, JSON.stringify(parsed.currentUser));
-          return parsed.currentUser;
+      if (saved) {
+        const u = JSON.parse(saved);
+        if (u && u.name && u.role) {
+          return Object.assign({ staffId: '', phone: '', deviceId }, u);
         }
       }
     } catch (e) {}
-    return { name: 'Kasir 1', role: 'Karyawan' };
+    return null;
   }
   function saveCurrentUser(u) {
     currentUser = u;
-    try { localStorage.setItem(USER_KEY, JSON.stringify(u)); } catch (e) {}
+    try {
+      if (u) localStorage.setItem(USER_KEY, JSON.stringify(u));
+      else localStorage.removeItem(USER_KEY);
+    } catch (e) {}
+  }
+
+  function loadPrinterCfg() {
+    try {
+      const raw = localStorage.getItem(PRINTER_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return { mac: '', name: '' };
+  }
+  function savePrinterCfg(cfg) {
+    printerCfg = cfg;
+    try { localStorage.setItem(PRINTER_KEY, JSON.stringify(cfg)); } catch (e) {}
+    updatePrinterUI();
+  }
+
+  function loadMeta() {
+    try {
+      const raw = localStorage.getItem(META_KEY);
+      if (raw) return JSON.parse(raw) || {};
+    } catch (e) {}
+    return {};
+  }
+  function saveMeta() {
+    try { localStorage.setItem(META_KEY, JSON.stringify(kvMeta)); } catch (e) {}
   }
 
   function loadPending() {
@@ -439,18 +571,66 @@
     updateSyncUI();
   }
   function markKvDirty(key) {
-    if (IS_CUSTOMER_URL) return;
+    if (IS_CUSTOMER_URL || isLockedOut) return;
     kvDirtySeq[key] = (kvDirtySeq[key] || 0) + 1;
     if (!pending.kv.includes(key)) pending.kv.push(key);
     savePending();
   }
   function markTxDirty(txId) {
-    if (IS_CUSTOMER_URL) return;
+    if (IS_CUSTOMER_URL || isLockedOut) return;
     if (!pending.txs.includes(txId)) pending.txs.push(txId);
     savePending();
   }
 
-  // ==================== SUPABASE CLIENT & FALLBACK REST ====================
+  function isOwner() {
+    return currentUser && currentUser.role === 'Pemilik';
+  }
+
+  function requireOwner(actionLabel, callback) {
+    if (isLockedOut) return alert('Akses HP ini sedang dinonaktifkan oleh Pemilik.');
+    if (isOwner()) return callback();
+    const pin = prompt(`${actionLabel}\nKhusus Pemilik — masukkan PIN Pemilik:`);
+    if (pin === null) return;
+    if (String(pin) !== String(state.ownerPin)) return alert('PIN Pemilik salah!');
+    callback();
+  }
+
+  // ==================== KILL SWITCH & ACCESS CHECK ====================
+  function evaluateAccessLock() {
+    if (IS_CUSTOMER_URL || !currentUser) {
+      isLockedOut = false;
+      el('lock-screen').classList.add('hidden');
+      return false;
+    }
+
+    let reason = '';
+    const staffRec = state.staff.find(s =>
+      (currentUser.staffId && s.id === currentUser.staffId) ||
+      (!currentUser.staffId && s.name === currentUser.name && s.role === currentUser.role)
+    );
+    if (staffRec && staffRec.active === false) {
+      reason = `Akun "${staffRec.name}" telah dinonaktifkan oleh Pemilik. Hubungi Pemilik jika ini kekeliruan.`;
+    }
+
+    const devRec = state.devices.find(d => d.deviceId === deviceId);
+    if (!reason && devRec && devRec.active === false && currentUser.role !== 'Pemilik') {
+      reason = `Perangkat ini (${deviceId}) telah dinonaktifkan oleh Pemilik.`;
+    }
+
+    if (reason) {
+      isLockedOut = true;
+      el('lock-reason').textContent = reason;
+      el('lock-screen').classList.remove('hidden');
+      closeModal(true);
+      return true;
+    }
+
+    isLockedOut = false;
+    el('lock-screen').classList.add('hidden');
+    return false;
+  }
+
+  // ==================== SUPABASE CLIENT & SMART POLLING ====================
   function restHeaders(extra = {}) {
     const h = Object.assign({
       'apikey': SUPABASE_KEY,
@@ -460,14 +640,27 @@
     return h;
   }
 
+  async function dbFetchKvMeta(keys) {
+    if (sb) {
+      const { data, error } = await sb.from('sjus_kv').select('key,updated_at').in('key', keys);
+      if (error) throw error;
+      return data || [];
+    }
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/sjus_kv?select=key,updated_at&key=in.(${keys.map(encodeURIComponent).join(',')})`, {
+      headers: restHeaders()
+    });
+    if (!res.ok) throw new Error('Meta fetch HTTP ' + res.status);
+    return await res.json();
+  }
+
   async function dbFetchKv(keys) {
-    const filterKeys = keys.join(',');
+    if (!keys.length) return [];
     if (sb) {
       const { data, error } = await sb.from('sjus_kv').select('key,value,updated_at').in('key', keys);
       if (error) throw error;
       return data || [];
     }
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/sjus_kv?select=key,value,updated_at&key=in.(${encodeURIComponent(filterKeys)})`, {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/sjus_kv?select=key,value,updated_at&key=in.(${keys.map(encodeURIComponent).join(',')})`, {
       headers: restHeaders()
     });
     if (!res.ok) throw new Error('KV fetch HTTP ' + res.status);
@@ -475,18 +668,21 @@
   }
 
   async function dbUpsertKv(key, value) {
-    const row = { key, value, updated_at: new Date().toISOString() };
+    const nowIso = new Date().toISOString();
+    const row = { key, value, updated_at: nowIso };
     if (sb) {
       const { error } = await sb.from('sjus_kv').upsert(row, { onConflict: 'key' });
       if (error) throw error;
-      return;
+    } else {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/sjus_kv?on_conflict=key`, {
+        method: 'POST',
+        headers: restHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
+        body: JSON.stringify(row)
+      });
+      if (!res.ok) throw new Error('KV upsert HTTP ' + res.status);
     }
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/sjus_kv?on_conflict=key`, {
-      method: 'POST',
-      headers: restHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
-      body: JSON.stringify(row)
-    });
-    if (!res.ok) throw new Error('KV upsert HTTP ' + res.status);
+    kvMeta[key] = Date.parse(nowIso);
+    saveMeta();
   }
 
   async function dbFetchTxs() {
@@ -520,6 +716,48 @@
     if (!res.ok) throw new Error('TX upsert HTTP ' + res.status);
   }
 
+  async function upsertCurrentDeviceRecord(user, forceReactivate = false) {
+    if (IS_CUSTOMER_URL || !user) return true;
+    const nowIso = new Date().toISOString();
+    if (navigator.onLine) {
+      try {
+        const rows = await dbFetchKv(['devices']);
+        if (rows.length && Array.isArray(rows[0].value)) {
+          state.devices = rows[0].value;
+          kvMeta.devices = Date.parse(rows[0].updated_at) || 0;
+          saveMeta();
+        }
+      } catch (e) {}
+    }
+
+    const existing = state.devices.find(d => d.deviceId === deviceId);
+    if (existing && existing.active === false && !forceReactivate && user.role !== 'Pemilik') {
+      return false;
+    }
+
+    const nextEntry = {
+      deviceId,
+      staffId: user.staffId || '',
+      staffName: user.name,
+      staffPhone: user.phone || '',
+      role: user.role,
+      active: true,
+      lastSeen: nowIso
+    };
+    if (existing) Object.assign(existing, nextEntry);
+    else state.devices.unshift(nextEntry);
+
+    saveState();
+    lastHeartbeatTs = Date.now();
+    if (navigator.onLine) {
+      try { await dbUpsertKv('devices', state.devices); }
+      catch (e) { markKvDirty('devices'); }
+    } else {
+      markKvDirty('devices');
+    }
+    return true;
+  }
+
   function mergeTxList(cloudRows) {
     const byId = new Map();
     state.txs.forEach(t => { if (t && t.id) byId.set(t.id, t); });
@@ -527,7 +765,7 @@
     (cloudRows || []).forEach(r => {
       const t = r && r.payload ? r.payload : null;
       if (!t || !t.id) return;
-      if (pending.txs.includes(t.id)) return; // jangan timpa perubahan lokal yg belum terkirim
+      if (pending.txs.includes(t.id)) return;
       const existing = byId.get(t.id);
       if (!existing) {
         byId.set(t.id, t);
@@ -552,18 +790,29 @@
     const key = row.key;
     const allowed = IS_CUSTOMER_URL ? CUST_SYNC_KEYS : SYNC_KEYS;
     if (!allowed.includes(key)) return false;
-    if (pending.kv.includes(key)) return false;
 
-    const val = key === 'branding'
-      ? Object.assign({}, DEFAULT_DATA.branding, row.value || {})
-      : row.value;
-    if (key === 'branding') val.wa = normalizeWa(val.wa) || DEFAULT_DATA.branding.wa;
+    const rowMs = Date.parse(row.updated_at) || 0;
+    if (pending.kv.includes(key) && key !== 'staff' && key !== 'devices') return false;
 
-    const prevJson = JSON.stringify(state[key]);
-    const nextJson = JSON.stringify(val);
-    if (prevJson === nextJson) return false;
-    state[key] = val;
-    return true;
+    let val = row.value;
+    if (key === 'branding') {
+      val = Object.assign({}, DEFAULT_DATA.branding, row.value || {});
+      val.wa = normalizeWa(val.wa) || DEFAULT_DATA.branding.wa;
+      val.paperCols = Number(val.paperCols) === 48 ? 48 : 32;
+    } else if (key === 'staff') {
+      val = normalizeStaffList(row.value);
+    } else if (key === 'devices') {
+      val = Array.isArray(row.value) ? row.value : [];
+    }
+
+    if (rowMs) {
+      kvMeta[key] = rowMs;
+      saveMeta();
+    }
+
+    const changed = JSON.stringify(state[key]) !== JSON.stringify(val);
+    if (changed) state[key] = val;
+    return changed;
   }
 
   function refreshVisibleUI(kvChangedKeys, txChanged) {
@@ -572,13 +821,15 @@
     }
     if (IS_CUSTOMER_URL) return;
 
-    if (kvChangedKeys.has('branding') || txChanged) renderHeader();
+    evaluateAccessLock();
+    if (kvChangedKeys.has('branding') || kvChangedKeys.has('staff') || txChanged) renderHeader();
     if (activeTab === 'kasir' && kvChangedKeys.has('menus')) renderPos();
-    if (activeTab === 'laporan' && (txChanged || kvChangedKeys.has('expenses'))) renderReport();
+    if (activeTab === 'laporan' && (txChanged || kvChangedKeys.has('expenses') || kvChangedKeys.has('staff'))) renderReport();
     if (activeTab === 'stok' && kvChangedKeys.has('stocks')) renderStock();
     if (activeTab === 'menu' && kvChangedKeys.has('menus')) renderMenuManage();
     if (activeTab === 'setting') {
       if (kvChangedKeys.has('members')) renderSettingMembers();
+      if (kvChangedKeys.has('staff') || kvChangedKeys.has('devices')) renderSettingStaff();
       if (kvChangedKeys.has('branding') && document.activeElement !== el('set-wa') && document.activeElement !== el('set-url')) {
         el('set-wa').value = state.branding.wa;
         el('set-url').value = state.branding.webUrl;
@@ -611,7 +862,7 @@
   }
 
   async function flushPendingSync() {
-    if (IS_CUSTOMER_URL || isSyncing || !navigator.onLine) return;
+    if (IS_CUSTOMER_URL || isLockedOut || isSyncing || !navigator.onLine) return;
     if (!pending.txs.length && !pending.kv.length) return;
     isSyncing = true;
     syncStatus = 'syncing';
@@ -620,24 +871,17 @@
       const txIds = [...pending.txs];
       for (const id of txIds) {
         const tx = state.txs.find(t => t.id === id);
-        if (!tx) {
-          pending.txs = pending.txs.filter(x => x !== id);
-          continue;
-        }
+        if (!tx) { pending.txs = pending.txs.filter(x => x !== id); continue; }
         const updSnap = tx.updatedAt || 0;
         await dbUpsertTx(tx);
         const cur = state.txs.find(t => t.id === id);
-        if (!cur || (cur.updatedAt || 0) === updSnap) {
-          pending.txs = pending.txs.filter(x => x !== id);
-        }
+        if (!cur || (cur.updatedAt || 0) === updSnap) pending.txs = pending.txs.filter(x => x !== id);
       }
       const keys = [...pending.kv];
       for (const k of keys) {
         const seqSnap = kvDirtySeq[k] || 0;
         await dbUpsertKv(k, state[k]);
-        if ((kvDirtySeq[k] || 0) === seqSnap) {
-          pending.kv = pending.kv.filter(x => x !== k);
-        }
+        if ((kvDirtySeq[k] || 0) === seqSnap) pending.kv = pending.kv.filter(x => x !== k);
       }
       savePending();
       lastSyncTime = localTimeStr(new Date().toISOString()) + ' WIB';
@@ -655,7 +899,7 @@
     if (!navigator.onLine) {
       syncStatus = 'offline';
       updateSyncUI();
-      if (manual) alert('HP sedang offline. Perubahan tetap tersimpan lokal dan akan otomatis terkirim saat sinyal balik.');
+      if (manual) alert('HP sedang offline. Perubahan tetap tersimpan lokal dan akan terkirim saat sinyal balik.');
       return;
     }
 
@@ -664,8 +908,8 @@
     updateSyncUI();
 
     try {
-      // 1) Push pending local edits dulu (khusus mode Kasir/Owner)
-      if (!IS_CUSTOMER_URL) {
+      // 1) Push pending local edits (hanya kalau tidak terkunci & bukan pelanggan)
+      if (!IS_CUSTOMER_URL && !isLockedOut) {
         const txIds = [...pending.txs];
         for (const id of txIds) {
           const tx = state.txs.find(t => t.id === id);
@@ -684,23 +928,32 @@
         savePending();
       }
 
-      // 2) Pull master data dari cloud
+      // 2) Smart Poll: cek updated_at saja dulu (hemat kuota foto base64!)
       const pullKeys = IS_CUSTOMER_URL ? CUST_SYNC_KEYS : SYNC_KEYS;
-      const kvRows = await dbFetchKv(pullKeys);
+      const metaRows = await dbFetchKvMeta(pullKeys);
       const kvChangedKeys = new Set();
 
-      if (!IS_CUSTOMER_URL && kvRows.length === 0 && hadLocalData) {
-        // Seed pertama kali dari HP Owner (yang sudah punya data lokal)
+      if (!IS_CUSTOMER_URL && metaRows.length === 0 && hadLocalData && !isLockedOut) {
         for (const k of SYNC_KEYS) await dbUpsertKv(k, state[k]);
         for (const t of state.txs) await dbUpsertTx(t);
-        hadLocalData = true;
       } else {
-        kvRows.forEach(r => {
-          if (applyCloudKvRow(r)) kvChangedKeys.add(r.key);
+        const keysToFetch = [];
+        metaRows.forEach(m => {
+          const cloudMs = Date.parse(m.updated_at) || 0;
+          const localMs = kvMeta[m.key] || 0;
+          if (manual || !localMs || cloudMs !== localMs) {
+            keysToFetch.push(m.key);
+          }
         });
+        if (keysToFetch.length > 0) {
+          const kvRows = await dbFetchKv(keysToFetch);
+          kvRows.forEach(r => {
+            if (applyCloudKvRow(r)) kvChangedKeys.add(r.key);
+          });
+        }
       }
 
-      // 3) Pull transaksi (khusus mode Kasir/Owner)
+      // 3) Pull transaksi (khusus Kasir/Owner)
       let txChanged = false;
       if (!IS_CUSTOMER_URL) {
         const txRows = await dbFetchTxs();
@@ -710,7 +963,15 @@
       if (kvChangedKeys.size > 0 || txChanged) {
         saveState();
         refreshVisibleUI(kvChangedKeys, txChanged);
+      } else if (!IS_CUSTOMER_URL) {
+        evaluateAccessLock();
       }
+
+      // Heartbeat device maks 1x tiap 5 menit
+      if (!IS_CUSTOMER_URL && currentUser && !isLockedOut && Date.now() - lastHeartbeatTs > 300000) {
+        upsertCurrentDeviceRecord(currentUser, false).catch(() => {});
+      }
+
       lastSyncTime = localTimeStr(new Date().toISOString()) + ' WIB';
       syncStatus = realtimeChannel && realtimeChannel.state === 'joined' ? 'realtime' : 'polling';
     } catch (e) {
@@ -723,7 +984,7 @@
   }
 
   async function forceUploadAllLocal() {
-    if (IS_CUSTOMER_URL) return;
+    if (IS_CUSTOMER_URL || !isOwner()) return;
     isSyncing = true;
     syncStatus = 'syncing';
     updateSyncUI();
@@ -787,7 +1048,9 @@
       sb = null;
     }
 
-    syncAll(false);
+    syncAll(false).then(() => {
+      if (!IS_CUSTOMER_URL && !currentUser) openLoginModal(true);
+    });
     setInterval(() => {
       if (!document.hidden && navigator.onLine) syncAll(false);
     }, 15000);
@@ -796,6 +1059,146 @@
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && navigator.onLine) syncAll(false);
     });
+  }
+
+  // ==================== THERMAL PRINTER (ESC/POS SPP) ====================
+  function padRow(left, right, width) {
+    const l = asciiClean(left);
+    const r = asciiClean(right);
+    const maxL = Math.max(1, width - r.length - 1);
+    const lt = l.length > maxL ? l.slice(0, maxL) : l;
+    const sp = Math.max(1, width - lt.length - r.length);
+    return lt + ' '.repeat(sp) + r;
+  }
+
+  function centerText(str, width) {
+    const s = asciiClean(str);
+    if (s.length >= width) return s.slice(0, width);
+    const leftPad = Math.floor((width - s.length) / 2);
+    return ' '.repeat(leftPad) + s;
+  }
+
+  function buildThermalText(tx) {
+    const w = Number(state.branding.paperCols) === 48 ? 48 : 32;
+    const line = '-'.repeat(w);
+    const out = [];
+    out.push(centerText(state.branding.name, w));
+    if (state.branding.receiptHeader) out.push(centerText(state.branding.receiptHeader, w));
+    if (state.branding.wa) out.push(centerText('WA: ' + state.branding.wa, w));
+    out.push(line);
+    out.push(`ID    : ${asciiClean(tx.id)}`);
+    out.push(`Waktu : ${localDateStr(new Date(tx.date))} ${localTimeStr(tx.date)}`);
+    const kasirInfo = tx.cashierPhone ? `${tx.cashier} (${tx.cashierPhone})` : tx.cashier;
+    out.push(`Kasir : ${asciiClean(kasirInfo)}`.slice(0, w));
+    if (tx.void) out.push(centerText('*** TRANSAKSI VOID ***', w));
+    out.push(line);
+    tx.items.forEach(i => {
+      out.push(asciiClean(`${i.name}${i.note && i.note !== 'Normal' ? ' (' + i.note + ')' : ''}`).slice(0, w));
+      out.push(padRow(`${i.qty} x ${fmtRp(i.price)}`, fmtRp(i.qty * i.price), w));
+    });
+    out.push(line);
+    if (tx.discount > 0) out.push(padRow('Voucher', '-' + fmtRp(tx.discount), w));
+    out.push(padRow('TOTAL', fmtRp(tx.total), w));
+    out.push(padRow(`Bayar (${tx.method})`, fmtRp(tx.paid), w));
+    out.push(padRow('Kembali', fmtRp(tx.change), w));
+    out.push(line);
+    if (state.branding.receiptFooter) out.push(centerText(state.branding.receiptFooter, w));
+    out.push('');
+    out.push('');
+    return out.join('\n');
+  }
+
+  function updatePrinterUI() {
+    const pEl = el('bt-status');
+    if (!pEl) return;
+    if (printerCfg && printerCfg.mac) {
+      pEl.textContent = `Printer: ${printerCfg.name || 'Thermal BT'} (${printerCfg.mac})`;
+      pEl.className = 'text-[11px] text-emerald-400 font-bold';
+    } else if (window.AndroidPrinter) {
+      pEl.textContent = 'Printer: Belum dipilih (Pairing dulu di Pengaturan Bluetooth HP)';
+      pEl.className = 'text-[11px] text-amber-400';
+    } else {
+      pEl.textContent = 'Printer: Mode Browser (Cetak langsung Bluetooth SPP tersedia di APK)';
+      pEl.className = 'text-[11px] text-slate-400';
+    }
+  }
+
+  window._onBtPrintResult = (ok, msg) => {
+    if (ok) alert('Struk terkirim ke printer thermal!');
+    else alert('Gagal cetak printer: ' + (msg || 'Cek printer nyala & terhubung Bluetooth.'));
+  };
+
+  function printThermalRaw(text) {
+    if (window.AndroidPrinter && typeof window.AndroidPrinter.printText === 'function') {
+      if (!printerCfg || !printerCfg.mac) {
+        alert('Pilih printer Bluetooth dulu di tab Setting → Printer Thermal.');
+        return;
+      }
+      window.AndroidPrinter.printText(printerCfg.mac, text);
+      return;
+    }
+    alert('Cetak Bluetooth langsung hanya aktif di dalam APK S-JUS POS.');
+  }
+
+  function openBtPickerModal() {
+    if (!window.AndroidPrinter || typeof window.AndroidPrinter.getPairedPrinters !== 'function') {
+      alert('Pairing Bluetooth langsung aktif di APK Android terbaru. Pastikan sudah memasang APK v2.');
+      return;
+    }
+    let res;
+    try {
+      res = JSON.parse(window.AndroidPrinter.getPairedPrinters());
+    } catch (e) {
+      return alert('Gagal membaca daftar Bluetooth.');
+    }
+    if (!res.ok) {
+      if (res.error === 'PERMISSION') return alert('Izinkan akses Perangkat di Sekitar / Bluetooth di popup Android, lalu ketuk lagi.');
+      if (res.error === 'BT_OFF') return alert('Nyalakan Bluetooth HP dulu.');
+      return alert('Gagal membaca Bluetooth: ' + res.error);
+    }
+    const devs = res.devices || [];
+    openModal(`
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="font-black text-base">Pilih Printer Thermal BT</h3>
+        <button onclick="window._closeModal()" class="text-slate-400 text-lg">✕</button>
+      </div>
+      <div class="space-y-2 mb-3">
+        ${devs.map(d => `
+          <button data-mac="${esc(d.address)}" data-name="${esc(d.name)}" onclick="window._pickBtPrinter(this.dataset.mac,this.dataset.name)" class="w-full text-left p-3 rounded-xl bg-slate-950 border ${printerCfg.mac === d.address ? 'border-emerald-500' : 'border-slate-800'}">
+            <p class="text-xs font-bold text-white">${esc(d.name || 'Printer BT')}</p>
+            <p class="text-[11px] text-slate-400">${esc(d.address)}</p>
+          </button>
+        `).join('') || '<p class="text-xs text-slate-400 py-3">Belum ada printer ter-pairing. Pasangkan (pair) dulu printer di Pengaturan Bluetooth HP.</p>'}
+      </div>
+      <button onclick="window._closeModal()" class="w-full py-2.5 rounded-xl bg-slate-800 text-xs font-bold">Tutup</button>
+    `);
+  }
+  window._pickBtPrinter = (mac, name) => {
+    savePrinterCfg({ mac, name });
+    closeModal();
+    alert(`Printer dipilih: ${name}`);
+  };
+
+  // ==================== FILE SAVE HELPER (APK + BROWSER) ====================
+  function saveFile(filename, dataUrlOrBase64, mimeType, rawTextFallback) {
+    if (window.AndroidPrinter && typeof window.AndroidPrinter.saveFileBase64 === 'function') {
+      try {
+        const res = JSON.parse(window.AndroidPrinter.saveFileBase64(filename, dataUrlOrBase64, mimeType));
+        if (res.ok) return alert(`Tersimpan di folder Download: ${filename}`);
+        return alert('Gagal simpan file: ' + (res.error || 'Error'));
+      } catch (e) {
+        return alert('Gagal simpan file di APK.');
+      }
+    }
+    const a = document.createElement('a');
+    a.download = filename;
+    if (rawTextFallback !== undefined) {
+      const blob = new Blob([rawTextFallback], { type: mimeType });
+      a.href = URL.createObjectURL(blob);
+    } else {
+      a.href = dataUrlOrBase64;
+    }
+    a.click();
   }
 
   // ==================== UI HELPERS ====================
@@ -827,7 +1230,8 @@
     reader.readAsDataURL(file);
   }
 
-  function openModal(html, light = false) {
+  function openModal(html, light = false, locked = false) {
+    modalLocked = !!locked;
     const box = el('modal-box');
     box.className = light
       ? 'w-full max-w-md bg-white text-slate-900 rounded-t-3xl sm:rounded-3xl max-h-[90vh] overflow-y-auto p-5 modal-pb'
@@ -835,16 +1239,86 @@
     box.innerHTML = html;
     el('modal-backdrop').classList.remove('hidden');
   }
-  function closeModal() {
+  function closeModal(force = false) {
+    if (modalLocked && !force) return;
+    modalLocked = false;
     if (qrScanner) { try { Promise.resolve(qrScanner.stop()).catch(() => {}); } catch (e) {} qrScanner = null; }
     el('modal-backdrop').classList.add('hidden');
   }
-  el('modal-backdrop').onclick = e => { if (e.target === el('modal-backdrop')) closeModal(); };
+  el('modal-backdrop').onclick = e => { if (e.target === el('modal-backdrop')) closeModal(false); };
+
+  // ==================== LOGIN MODAL ====================
+  function openLoginModal(forced = false) {
+    if (IS_CUSTOMER_URL) return;
+    openModal(`
+      <div class="text-center mb-4">
+        <div class="w-12 h-12 mx-auto rounded-full bg-emerald-500 text-slate-950 font-black flex items-center justify-center text-sm mb-2">S-JUS</div>
+        <h3 class="font-black text-base text-white">Login HP Kasir / Pemilik</h3>
+        <p class="text-[11px] text-slate-400 mt-0.5">ID HP ini: <b>${esc(deviceId)}</b></p>
+      </div>
+      <div class="space-y-2.5 text-xs">
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">PIN Akses</label>
+          <input id="lg-pin" type="password" inputmode="numeric" placeholder="Masukkan PIN" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-white font-bold tracking-widest" />
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Nama Kasir (opsional — terisi otomatis dari PIN)</label>
+          <input id="lg-name" placeholder="Contoh: Kasir A / Rina" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-white" />
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">No. HP / WA Kasir</label>
+          <input id="lg-phone" type="tel" placeholder="Contoh: 0812xxxxxxxx" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-white" />
+        </div>
+        <button id="lg-submit" class="w-full py-3 rounded-xl bg-emerald-500 text-slate-950 font-black text-sm mt-1">Masuk ke Aplikasi</button>
+        ${!forced ? `<button id="lg-cancel" class="w-full py-2 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs">Batal</button>` : ''}
+      </div>
+    `, false, forced);
+
+    onClick('lg-cancel', () => closeModal(true));
+    onClick('lg-submit', async () => {
+      const pin = (el('lg-pin').value || '').trim();
+      const typedName = (el('lg-name').value || '').trim();
+      const typedPhone = normalizeWa(el('lg-phone').value || '');
+      if (!pin) return alert('Masukkan PIN terlebih dahulu.');
+
+      if (navigator.onLine) {
+        try {
+          const rows = await dbFetchKv(['staff', 'devices', 'ownerPin']);
+          rows.forEach(r => applyCloudKvRow(r));
+          saveState();
+        } catch (e) {}
+      }
+
+      const found = state.staff.find(s => String(s.pin) === pin);
+      if (!found) return alert('PIN tidak dikenali. Hubungi Pemilik untuk mendapatkan PIN.');
+      if (found.active === false) return alert(`Akun "${found.name}" sudah dinonaktifkan oleh Pemilik.`);
+
+      const userObj = {
+        staffId: found.id,
+        name: typedName || found.name,
+        phone: typedPhone || found.phone || '',
+        role: found.role,
+        deviceId
+      };
+
+      const allowed = await upsertCurrentDeviceRecord(userObj, found.role === 'Pemilik');
+      if (!allowed) return alert(`Perangkat ini (${deviceId}) telah dinonaktifkan oleh Pemilik.`);
+
+      saveCurrentUser(userObj);
+      isLockedOut = false;
+      el('lock-screen').classList.add('hidden');
+      closeModal(true);
+      renderHeader();
+      switchTab(activeTab);
+      alert(`Login berhasil sebagai ${userObj.name} (${userObj.role})`);
+    });
+  }
 
   // ==================== RENDER HEADER & TABS ====================
   function renderHeader() {
     el('hdr-store-name').textContent = state.branding.name;
-    el('hdr-sub').textContent = `${todayStr()} • ${currentUser.name} (${currentUser.role})`;
+    const who = currentUser ? `${currentUser.name} (${currentUser.role})` : 'Belum Login';
+    el('hdr-sub').textContent = `${todayStr()} • ${who}`;
     const wrap = el('hdr-logo-wrap');
     wrap.innerHTML = state.branding.logo
       ? `<img src="${state.branding.logo}" class="w-full h-full object-cover" />`
@@ -905,6 +1379,8 @@
 
   window._setPosCatEnc = c => { posCat = c; renderPos(); };
   window._addPos = id => {
+    if (!currentUser) return openLoginModal(true);
+    if (isLockedOut) return evaluateAccessLock();
     const m = state.menus.find(x => x.id === id);
     if (!m) return;
     const ex = cart.find(c => c.id === id && c.note === 'Normal');
@@ -914,6 +1390,8 @@
   };
 
   function openCartModal(prefillPhone = '', prefillName = '') {
+    if (!currentUser) return openLoginModal(true);
+    if (isLockedOut) return evaluateAccessLock();
     let claimCount = 0;
     let curPhone = prefillPhone;
     let curName = prefillName;
@@ -967,6 +1445,7 @@
         </div>
 
         <div class="space-y-2 mb-4">
+          <div class="flex justify-between text-xs text-slate-400"><span>Kasir</span><span class="text-slate-200 font-bold">${esc(currentUser.name)}${currentUser.phone ? ' • ' + esc(currentUser.phone) : ''}</span></div>
           <div class="flex justify-between text-xs text-slate-400"><span>Subtotal</span><span>${fmtRp(sub)}</span></div>
           ${discount > 0 ? `<div class="flex justify-between text-xs text-amber-400"><span>Potongan Voucher (${claimCount}x)</span><span>-${fmtRp(discount)}</span></div>` : ''}
           <div class="flex justify-between text-base font-black text-white"><span>TOTAL</span><span>${fmtRp(total)}</span></div>
@@ -1002,6 +1481,7 @@
     };
     window._setClaim = d => { claimCount = Math.max(0, claimCount + d); renderModal(); };
     window._finishPay = (total, discount, usedVouchers) => {
+      if (evaluateAccessLock()) return;
       const method = el('ck-method').value;
       const paid = Number(el('ck-paid').value || total);
       if (method === 'Tunai' && paid < total) return alert('Uang bayar kurang!');
@@ -1009,7 +1489,6 @@
       const name = (el('ck-name').value || 'Pelanggan').trim();
       const totalCups = cart.reduce((s, i) => s + i.qty, 0);
 
-      // Update Loyalty Auto-Rollover
       if (phone) {
         let m = state.members.find(x => x.phone === phone);
         if (!m) { m = { phone, name, stamps: 0, vouchers: 0 }; state.members.push(m); }
@@ -1022,8 +1501,7 @@
         markKvDirty('members');
       }
 
-      // Potong Stok Cup otomatis
-      const cupStock = state.stocks.find(s => s.id === 's1');
+      const cupStock = state.stocks.find(s => s.id === 's1') || state.stocks.find(s => s.name.toLowerCase().includes('cup'));
       if (cupStock) {
         cupStock.qty = Math.max(0, cupStock.qty - totalCups);
         markKvDirty('stocks');
@@ -1035,6 +1513,9 @@
         date: nowIso,
         updatedAt: Date.now(),
         cashier: currentUser.name,
+        cashierPhone: currentUser.phone || '',
+        staffId: currentUser.staffId || '',
+        deviceId,
         items: JSON.parse(JSON.stringify(cart)),
         total, discount, method, paid, change: Math.max(0, paid - total),
         phone, customer: name, void: false
@@ -1052,17 +1533,20 @@
   }
 
   function showReceipt(tx) {
-    const text = `*${state.branding.name}*\nID: ${tx.id}\n${tx.items.map(i => `${i.qty}x ${i.name} (${fmtRp(i.qty*i.price)})`).join('\n')}\nTotal: *${fmtRp(tx.total)}*\nBayar (${tx.method}): ${fmtRp(tx.paid)}\nKembali: ${fmtRp(tx.change)}\nTerima kasih! 🥤`;
+    const kasirLabel = tx.cashierPhone ? `${tx.cashier} (${tx.cashierPhone})` : tx.cashier;
+    const text = `*${state.branding.name}*\nID: ${tx.id}\nWaktu: ${localDateStr(new Date(tx.date))} ${localTimeStr(tx.date)}\nKasir: ${kasirLabel}\n${tx.items.map(i => `${i.qty}x ${i.name} (${fmtRp(i.qty*i.price)})`).join('\n')}\nTotal: *${fmtRp(tx.total)}*\nBayar (${tx.method}): ${fmtRp(tx.paid)}\nKembali: ${fmtRp(tx.change)}\n${state.branding.receiptFooter || 'Terima kasih!'}`;
     openModal(`
       <div class="text-center space-y-1 mb-4">
         <h3 class="font-black text-base">${esc(state.branding.name)}</h3>
-        <p class="text-[11px] text-slate-400">${esc(tx.id)} • ${localDateStr(new Date(tx.date))} ${localTimeStr(tx.date)} • ${esc(tx.cashier)}</p>
+        <p class="text-[11px] text-slate-400">${esc(tx.id)} • ${localDateStr(new Date(tx.date))} ${localTimeStr(tx.date)}</p>
+        <p class="text-[11px] text-emerald-400 font-bold">Kasir: ${esc(kasirLabel)}</p>
         ${tx.void ? '<span class="inline-block px-2.5 py-0.5 rounded bg-rose-500/20 text-rose-400 text-[11px] font-bold">TRANSAKSI VOID</span>' : ''}
       </div>
       <div class="border-y border-dashed border-slate-700 py-3 space-y-1.5 text-xs mb-3">
         ${tx.items.map(i => `<div class="flex justify-between"><span>${i.qty}x ${esc(i.name)}</span><span>${fmtRp(i.qty*i.price)}</span></div>`).join('')}
       </div>
       <div class="space-y-1 text-xs mb-4">
+        ${tx.discount > 0 ? `<div class="flex justify-between text-amber-400"><span>Voucher</span><span>-${fmtRp(tx.discount)}</span></div>` : ''}
         <div class="flex justify-between font-black text-sm"><span>TOTAL</span><span>${fmtRp(tx.total)}</span></div>
         <div class="flex justify-between text-slate-400"><span>Bayar (${esc(tx.method)})</span><span>${fmtRp(tx.paid)}</span></div>
         <div class="flex justify-between text-emerald-400"><span>Kembalian</span><span>${fmtRp(tx.change)}</span></div>
@@ -1081,27 +1565,30 @@
         prompt('Salin teks struk:', text);
       }
     });
-    onClick('btn-print-receipt', () => alert('Mencetak ke Printer Thermal...'));
+    onClick('btn-print-receipt', () => printThermalRaw(buildThermalText(tx)));
   }
 
   window._voidTx = id => {
-    if (!confirm('Yakin batalkan (Void) transaksi ini? Stok cup akan dikembalikan.')) return;
-    const tx = state.txs.find(t => t.id === id);
-    if (!tx || tx.void) return;
-    tx.void = true;
-    tx.updatedAt = Date.now();
-    const cups = tx.items.reduce((s, i) => s + i.qty, 0);
-    const cupStock = state.stocks.find(s => s.id === 's1');
-    if (cupStock) {
-      cupStock.qty += cups;
-      markKvDirty('stocks');
-    }
-    markTxDirty(tx.id);
-    saveState();
-    renderHeader();
-    if (activeTab === 'laporan') renderReport();
-    showReceipt(tx);
-    flushPendingSync();
+    requireOwner('Void Transaksi', () => {
+      if (!confirm('Yakin batalkan (Void) transaksi ini? Stok cup akan dikembalikan.')) return;
+      const tx = state.txs.find(t => t.id === id);
+      if (!tx || tx.void) return;
+      tx.void = true;
+      tx.voidBy = currentUser ? currentUser.name : 'Pemilik';
+      tx.updatedAt = Date.now();
+      const cups = tx.items.reduce((s, i) => s + i.qty, 0);
+      const cupStock = state.stocks.find(s => s.id === 's1') || state.stocks.find(s => s.name.toLowerCase().includes('cup'));
+      if (cupStock) {
+        cupStock.qty += cups;
+        markKvDirty('stocks');
+      }
+      markTxDirty(tx.id);
+      saveState();
+      renderHeader();
+      if (activeTab === 'laporan') renderReport();
+      showReceipt(tx);
+      flushPendingSync();
+    });
   };
 
   // ==================== IMPORT WA / SCAN QR ====================
@@ -1171,21 +1658,66 @@
   }
 
   function renderReport() {
-    const valid = state.txs.filter(t => !t.void && inReportRange(t.date));
+    const validAll = state.txs.filter(t => !t.void && inReportRange(t.date));
+
+    // Rekap per Kasir (dari seluruh kasir di periode ini)
+    const byCashier = {};
+    validAll.forEach(t => {
+      const k = t.cashier || 'Kasir';
+      if (!byCashier[k]) byCashier[k] = { name: k, phone: t.cashierPhone || '', omzet: 0, cups: 0, count: 0 };
+      byCashier[k].omzet += Number(t.total || 0);
+      byCashier[k].cups += t.items.reduce((a, b) => a + b.qty, 0);
+      byCashier[k].count += 1;
+      if (!byCashier[k].phone && t.cashierPhone) byCashier[k].phone = t.cashierPhone;
+    });
+
+    // Update filter dropdown
+    const sel = el('rep-cashier-filter');
+    const names = Array.from(new Set([...state.staff.map(s => s.name), ...Object.keys(byCashier)]));
+    sel.innerHTML = `<option value="ALL">Semua Kasir</option>` + names.map(n => `<option value="${esc(n)}" ${repCashierFilter === n ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    sel.onchange = () => { repCashierFilter = sel.value; renderReport(); };
+
+    const valid = repCashierFilter === 'ALL' ? validAll : validAll.filter(t => (t.cashier || 'Kasir') === repCashierFilter);
     const validExp = state.expenses.filter(e => inReportRange(e.date));
     const omzet = valid.reduce((s, t) => s + t.total, 0);
     const cups = valid.reduce((s, t) => s + t.items.reduce((a, b) => a + b.qty, 0), 0);
-    const exp = validExp.reduce((s, e) => s + e.amount, 0);
+    const exp = repCashierFilter === 'ALL' ? validExp.reduce((s, e) => s + Number(e.amount || 0), 0) : 0;
+
     el('rep-omzet').textContent = fmtRp(omzet);
     el('rep-cups').textContent = `${cups} Cup`;
     el('rep-expense').textContent = fmtRp(exp);
     el('rep-profit').textContent = fmtRp(omzet - exp);
 
-    el('rep-tx-list').innerHTML = state.txs.slice(0, 30).map(t => `
+    const cRows = Object.values(byCashier).sort((a, b) => b.omzet - a.omzet);
+    el('rep-cashier-summary').innerHTML = cRows.map(c => `
+      <button data-c="${esc(c.name)}" onclick="window._filterCashier(this.dataset.c)" class="w-full text-left flex justify-between items-center p-2.5 rounded-xl bg-slate-950 border ${repCashierFilter === c.name ? 'border-emerald-500' : 'border-slate-800'}">
+        <div>
+          <p class="text-xs font-bold text-white">${esc(c.name)}${c.phone ? ` <span class="text-slate-400 font-normal">(${esc(c.phone)})</span>` : ''}</p>
+          <p class="text-[11px] text-slate-400">${c.count} transaksi • ${c.cups} cup</p>
+        </div>
+        <span class="text-xs font-black text-emerald-400">${fmtRp(c.omzet)}</span>
+      </button>
+    `).join('') || '<p class="text-xs text-slate-500 text-center py-2">Belum ada transaksi pada periode ini.</p>';
+
+    el('rep-expense-list').innerHTML = validExp.map(e => `
+      <div class="flex justify-between items-center bg-slate-950 px-3 py-2 rounded-xl text-xs border border-slate-800">
+        <div>
+          <p class="font-bold text-white">${esc(e.note)}</p>
+          <p class="text-[10px] text-slate-400">${esc(e.date)}</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="font-bold text-rose-400">-${fmtRp(e.amount)}</span>
+          <button data-id="${esc(e.id || '')}" data-note="${esc(e.note)}" onclick="window._delExpense(this.dataset.id,this.dataset.note)" class="text-slate-500 hover:text-rose-400 text-sm px-1">✕</button>
+        </div>
+      </div>
+    `).join('') || '<p class="text-xs text-slate-500 text-center py-2">Belum ada pengeluaran.</p>';
+
+    const shownTxs = (repCashierFilter === 'ALL' ? state.txs : state.txs.filter(t => (t.cashier || 'Kasir') === repCashierFilter)).slice(0, 40);
+    el('rep-tx-list').innerHTML = shownTxs.map(t => `
       <button data-tx="${esc(t.id)}" onclick="window._openTx(this.dataset.tx)" class="w-full text-left flex justify-between items-center p-2.5 rounded-xl bg-slate-950 border border-slate-800">
         <div>
           <p class="text-xs font-bold ${t.void ? 'line-through text-rose-400' : 'text-white'}">${esc(t.id)} • ${esc(t.method)}</p>
-          <p class="text-[11px] text-slate-400">${localDateStr(new Date(t.date))} ${localTimeStr(t.date)} • ${t.items.reduce((a,b)=>a+b.qty,0)} Cup • ${esc(t.cashier)}</p>
+          <p class="text-[11px] text-slate-400">${localDateStr(new Date(t.date))} ${localTimeStr(t.date)} • ${t.items.reduce((a,b)=>a+b.qty,0)} Cup • ${esc(t.cashier)}${t.cashierPhone ? ' (' + esc(t.cashierPhone) + ')' : ''}</p>
         </div>
         <span class="text-xs font-black ${t.void ? 'text-rose-400' : 'text-emerald-400'}">${fmtRp(t.total)}</span>
       </button>`).join('') || '<p class="text-xs text-slate-500 text-center py-4">Belum ada transaksi.</p>';
@@ -1209,28 +1741,73 @@
       });
     }
   }
+  window._filterCashier = name => { repCashierFilter = repCashierFilter === name ? 'ALL' : name; renderReport(); };
   window._openTx = id => { const t = state.txs.find(x => x.id === id); if (t) showReceipt(t); };
+  window._delExpense = (id, note) => {
+    requireOwner('Hapus Pengeluaran', () => {
+      if (!confirm(`Hapus pengeluaran "${note}"?`)) return;
+      state.expenses = state.expenses.filter(e => (id ? e.id !== id : e.note !== note));
+      markKvDirty('expenses');
+      saveState();
+      renderReport();
+      flushPendingSync();
+    });
+  };
 
   // ==================== TAB 3: STOK ====================
   function renderStock() {
     el('stock-list').innerHTML = state.stocks.map((s, i) => `
-      <div class="bg-slate-900 border ${s.qty <= s.min ? 'border-rose-500/60' : 'border-slate-800'} rounded-2xl p-3 flex justify-between items-center">
-        <div>
-          <p class="text-xs font-bold text-white">${esc(s.name)}</p>
-          <p class="text-[11px] ${s.qty <= s.min ? 'text-rose-400 font-bold' : 'text-slate-400'}">Sisa: ${s.qty} ${esc(s.unit)}</p>
+      <div class="bg-slate-900 border ${s.qty <= s.min ? 'border-rose-500/60' : 'border-slate-800'} rounded-2xl p-3 flex justify-between items-center gap-2">
+        <div class="min-w-0">
+          <p class="text-xs font-bold text-white truncate">${esc(s.name)}</p>
+          <p class="text-[11px] ${s.qty <= s.min ? 'text-rose-400 font-bold' : 'text-slate-400'}">Sisa: ${s.qty} ${esc(s.unit)} (min ${s.min})</p>
         </div>
-        <div class="flex gap-1.5">
-          <button onclick="window._adjStock(${i},-10)" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold">-10</button>
-          <button onclick="window._adjStock(${i},50)" class="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 text-xs font-bold">+50</button>
+        <div class="flex gap-1.5 shrink-0">
+          <button onclick="window._adjStock(${i},-10)" class="px-2 py-1 rounded-lg bg-slate-800 text-xs font-bold">-10</button>
+          <button onclick="window._adjStock(${i},50)" class="px-2 py-1 rounded-lg bg-emerald-500 text-slate-950 text-xs font-bold">+50</button>
+          <button onclick="window._editStock(${i})" class="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs">✏️</button>
         </div>
       </div>`).join('');
   }
   window._adjStock = (i, d) => {
-    state.stocks[i].qty = Math.max(0, state.stocks[i].qty + d);
-    markKvDirty('stocks');
-    saveState();
-    renderStock();
-    flushPendingSync();
+    requireOwner('Ubah Stok', () => {
+      state.stocks[i].qty = Math.max(0, Number(state.stocks[i].qty || 0) + d);
+      markKvDirty('stocks');
+      saveState();
+      renderStock();
+      flushPendingSync();
+    });
+  };
+  window._editStock = i => {
+    requireOwner('Edit Bahan Baku', () => {
+      const s = state.stocks[i];
+      if (!s) return;
+      openModal(`
+        <h3 class="font-black text-base mb-3">Edit Bahan Baku</h3>
+        <div class="space-y-2.5 text-xs">
+          <input id="es-name" value="${esc(s.name)}" placeholder="Nama Bahan" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <div class="grid grid-cols-3 gap-2">
+            <input id="es-qty" type="number" value="${s.qty}" placeholder="Qty" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+            <input id="es-unit" value="${esc(s.unit)}" placeholder="Satuan" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+            <input id="es-min" type="number" value="${s.min}" placeholder="Min" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          </div>
+          <button id="es-save" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black">Simpan Perubahan</button>
+          <button id="es-del" class="w-full py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 font-bold">Hapus Bahan</button>
+        </div>
+      `);
+      onClick('es-save', () => {
+        s.name = el('es-name').value.trim() || s.name;
+        s.qty = Math.max(0, Number(el('es-qty').value || 0));
+        s.unit = el('es-unit').value.trim() || 'pcs';
+        s.min = Math.max(0, Number(el('es-min').value || 0));
+        markKvDirty('stocks'); saveState(); closeModal(); renderStock(); flushPendingSync();
+      });
+      onClick('es-del', () => {
+        if (!confirm(`Hapus bahan "${s.name}"?`)) return;
+        state.stocks.splice(i, 1);
+        markKvDirty('stocks'); saveState(); closeModal(); renderStock(); flushPendingSync();
+      });
+    });
   };
 
   // ==================== TAB 4: MENU ====================
@@ -1246,59 +1823,62 @@
             <p class="text-[11px] text-emerald-400 font-bold">${fmtRp(m.price)} • ${esc(m.cat)}</p>
           </div>
         </div>
-        <button data-id="${esc(m.id)}" onclick="window._editMenu(this.dataset.id)" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold shrink-0">📷 Edit</button>
+        <button data-id="${esc(m.id)}" onclick="window._editMenu(this.dataset.id)" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold shrink-0">✏️ Edit</button>
       </div>`).join('');
   }
 
   window._editMenu = id => {
-    const m = id ? state.menus.find(x => x.id === id) : { id: 'm' + Date.now(), name: '', cat: 'Standar', price: 12000, color: '#10B981', desc: '', best: false, img: '' };
-    let tempImg = m.img || '';
-    let loadingImg = false;
-    openModal(`
-      <h3 class="font-black text-base mb-3">${id ? 'Edit Menu & Foto' : 'Tambah Menu Baru'}</h3>
-      <div class="space-y-2.5 text-xs">
-        <input id="em-name" value="${esc(m.name)}" placeholder="Nama Jus" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-        <div class="grid grid-cols-2 gap-2">
-          <input id="em-price" type="number" value="${m.price}" placeholder="Harga" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-          <input id="em-cat" value="${esc(m.cat)}" placeholder="Kategori" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+    requireOwner(id ? 'Edit Menu' : 'Tambah Menu', () => {
+      const m = id ? state.menus.find(x => x.id === id) : { id: 'm' + Date.now(), name: '', cat: 'Standar', price: 12000, color: '#10B981', desc: '', best: false, img: '' };
+      let tempImg = m.img || '';
+      let loadingImg = false;
+      openModal(`
+        <h3 class="font-black text-base mb-3">${id ? 'Edit Menu & Foto' : 'Tambah Menu Baru'}</h3>
+        <div class="space-y-2.5 text-xs">
+          <input id="em-name" value="${esc(m.name)}" placeholder="Nama Jus" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <div class="grid grid-cols-2 gap-2">
+            <input id="em-price" type="number" value="${m.price}" placeholder="Harga" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+            <input id="em-cat" value="${esc(m.cat)}" placeholder="Kategori" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          </div>
+          <input id="em-desc" value="${esc(m.desc || '')}" placeholder="Deskripsi singkat" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <label class="flex items-center gap-2 text-slate-300 pt-1">
+            <input id="em-best" type="checkbox" ${m.best ? 'checked' : ''} class="accent-emerald-500" />
+            <span>Tampilkan di Paling Laris 🔥</span>
+          </label>
+          <label class="block text-slate-400">Foto Produk (Galeri HP):</label>
+          <input id="em-file" type="file" accept="image/*" class="w-full text-xs text-slate-300" />
+          <p id="em-file-status" class="text-[11px] text-emerald-400">${tempImg ? 'Foto aktif tersedia.' : ''}</p>
+          <button id="em-save" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black mt-2">Simpan Menu</button>
+          ${id ? `<button id="em-del" class="w-full py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 font-bold">Hapus Menu</button>` : ''}
         </div>
-        <input id="em-desc" value="${esc(m.desc || '')}" placeholder="Deskripsi singkat" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-        <label class="flex items-center gap-2 text-slate-300 pt-1">
-          <input id="em-best" type="checkbox" ${m.best ? 'checked' : ''} class="accent-emerald-500" />
-          <span>Tampilkan di Paling Laris 🔥</span>
-        </label>
-        <label class="block text-slate-400">Foto Produk (Galeri HP):</label>
-        <input id="em-file" type="file" accept="image/*" class="w-full text-xs text-slate-300" />
-        <p id="em-file-status" class="text-[11px] text-emerald-400">${tempImg ? 'Foto aktif tersedia.' : ''}</p>
-        <button id="em-save" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black mt-2">Simpan Menu</button>
-      </div>
-    `);
-    onEvent('em-file', 'change', e => {
-      if (e.target.files[0]) {
-        loadingImg = true;
-        el('em-file-status').textContent = 'Memproses foto...';
-        compressImage(e.target.files[0], b64 => {
-          tempImg = b64;
-          loadingImg = false;
-          el('em-file-status').textContent = 'Foto siap disimpan ✓';
-        }, 360, 0.68);
-      }
-    });
-    onClick('em-save', () => {
-      if (loadingImg) return alert('Tunggu sebentar, foto masih diproses...');
-      m.name = el('em-name').value.trim() || 'Jus Baru';
-      m.price = Number(el('em-price').value || 12000);
-      m.cat = el('em-cat').value.trim() || 'Standar';
-      m.desc = el('em-desc').value.trim();
-      m.best = !!el('em-best').checked;
-      m.img = tempImg;
-      if (!id) state.menus.push(m);
-      markKvDirty('menus');
-      saveState();
-      closeModal();
-      renderMenuManage();
-      renderPos();
-      flushPendingSync();
+      `);
+      onEvent('em-file', 'change', e => {
+        if (e.target.files[0]) {
+          loadingImg = true;
+          el('em-file-status').textContent = 'Memproses foto...';
+          compressImage(e.target.files[0], b64 => {
+            tempImg = b64;
+            loadingImg = false;
+            el('em-file-status').textContent = 'Foto siap disimpan ✓';
+          }, 360, 0.68);
+        }
+      });
+      onClick('em-save', () => {
+        if (loadingImg) return alert('Tunggu sebentar, foto masih diproses...');
+        m.name = el('em-name').value.trim() || 'Jus Baru';
+        m.price = Number(el('em-price').value || 12000);
+        m.cat = el('em-cat').value.trim() || 'Standar';
+        m.desc = el('em-desc').value.trim();
+        m.best = !!el('em-best').checked;
+        m.img = tempImg;
+        if (!id) state.menus.push(m);
+        markKvDirty('menus'); saveState(); closeModal(); renderMenuManage(); renderPos(); flushPendingSync();
+      });
+      if (id) onClick('em-del', () => {
+        if (!confirm(`Hapus menu "${m.name}"?`)) return;
+        state.menus = state.menus.filter(x => x.id !== id);
+        markKvDirty('menus'); saveState(); closeModal(); renderMenuManage(); renderPos(); flushPendingSync();
+      });
     });
   };
 
@@ -1309,12 +1889,105 @@
       <div class="flex justify-between items-center bg-slate-950 px-3 py-2 rounded-xl text-xs">
         <span><b>${esc(m.name)}</b> (${esc(m.phone)})</span>
         <span class="text-emerald-400 font-bold">${m.stamps}/9 • 🎁${m.vouchers}</span>
-      </div>`).join('');
+      </div>`).join('') || '<p class="text-xs text-slate-500 text-center py-2">Belum ada member.</p>';
   }
+
+  function renderSettingStaff() {
+    el('owner-staff-card').classList.toggle('hidden', !isOwner());
+    if (!isOwner()) return;
+
+    el('set-staff-list').innerHTML = state.staff.map(s => `
+      <div class="flex justify-between items-center bg-slate-950 border ${s.active ? 'border-slate-800' : 'border-rose-500/50'} px-3 py-2.5 rounded-xl text-xs gap-2">
+        <div class="min-w-0">
+          <p class="font-bold text-white truncate">${esc(s.name)} <span class="text-[10px] px-1.5 py-0.5 rounded ${s.role === 'Pemilik' ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-800 text-slate-300'}">${esc(s.role)}</span></p>
+          <p class="text-[10px] text-slate-400">${s.phone ? esc(s.phone) + ' • ' : ''}PIN: **** • <span class="${s.active ? 'text-emerald-400' : 'text-rose-400 font-bold'}">${s.active ? 'AKTIF' : 'NONAKTIF'}</span></p>
+        </div>
+        <div class="flex gap-1.5 shrink-0">
+          <button data-id="${esc(s.id)}" onclick="window._editStaff(this.dataset.id)" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-bold">Edit</button>
+          <button data-id="${esc(s.id)}" onclick="window._toggleStaff(this.dataset.id)" class="px-2.5 py-1 rounded-lg ${s.active ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'} text-[11px] font-bold">${s.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+        </div>
+      </div>
+    `).join('');
+
+    el('set-device-list').innerHTML = state.devices.map(d => `
+      <div class="flex justify-between items-center bg-slate-950 border ${d.active ? 'border-slate-800' : 'border-rose-500/40'} px-3 py-2 rounded-xl text-[11px] gap-2">
+        <div class="min-w-0">
+          <p class="font-bold text-white truncate">${esc(d.staffName || 'HP')} ${d.deviceId === deviceId ? '<span class="text-emerald-400">(HP Ini)</span>' : ''}</p>
+          <p class="text-[10px] text-slate-400 truncate">${esc(d.deviceId)}${d.staffPhone ? ' • ' + esc(d.staffPhone) : ''}</p>
+          <p class="text-[10px] text-slate-500">Aktif: ${localDateStr(new Date(d.lastSeen))} ${localTimeStr(d.lastSeen)}</p>
+        </div>
+        ${d.deviceId !== deviceId ? `<button data-dev="${esc(d.deviceId)}" onclick="window._toggleDevice(this.dataset.dev)" class="px-2.5 py-1 rounded-lg ${d.active ? 'bg-rose-500/20 text-rose-400' : 'bg-emerald-500/20 text-emerald-400'} font-bold shrink-0">${d.active ? 'Blokir HP' : 'Buka HP'}</button>` : ''}
+      </div>
+    `).join('') || '<p class="text-[11px] text-slate-500 text-center py-2">Belum ada perangkat terdaftar.</p>';
+  }
+
+  window._toggleStaff = id => {
+    if (!isOwner()) return;
+    const s = state.staff.find(x => x.id === id);
+    if (!s) return;
+    if (currentUser && s.id === currentUser.staffId && s.active) {
+      return alert('Tidak bisa menonaktifkan akun Pemilik yang sedang dipakai di HP ini.');
+    }
+    const label = s.active ? `Nonaktifkan "${s.name}"? HP yang memakai akun ini akan langsung terkunci.` : `Aktifkan kembali "${s.name}"?`;
+    if (!confirm(label)) return;
+    s.active = !s.active;
+    markKvDirty('staff'); saveState(); renderSettingStaff(); flushPendingSync();
+  };
+
+  window._toggleDevice = devId => {
+    if (!isOwner()) return;
+    const d = state.devices.find(x => x.deviceId === devId);
+    if (!d) return;
+    if (!confirm(d.active ? `Blokir akses HP ${d.deviceId} (${d.staffName})?` : `Buka kembali akses HP ${d.deviceId}?`)) return;
+    d.active = !d.active;
+    markKvDirty('devices'); saveState(); renderSettingStaff(); flushPendingSync();
+  };
+
+  window._editStaff = id => {
+    if (!isOwner()) return;
+    const isNew = !id;
+    const s = isNew ? { id: 'st-' + Date.now(), name: '', phone: '', role: 'Karyawan', pin: '', active: true } : state.staff.find(x => x.id === id);
+    if (!s) return;
+    openModal(`
+      <h3 class="font-black text-base mb-3">${isNew ? 'Tambah Akun Kasir' : 'Edit Akun Pegawai'}</h3>
+      <div class="space-y-2.5 text-xs">
+        <input id="st-name" value="${esc(s.name)}" placeholder="Nama (misal: Kasir A - Rina)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <input id="st-phone" value="${esc(s.phone)}" type="tel" placeholder="No. HP / WA Kasir" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        <input id="st-pin" value="${esc(s.pin)}" inputmode="numeric" placeholder="PIN Unik (4-6 angka)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-bold" />
+        <select id="st-role" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+          <option value="Karyawan" ${s.role === 'Karyawan' ? 'selected' : ''}>Karyawan (Kasir Booth)</option>
+          <option value="Pemilik" ${s.role === 'Pemilik' ? 'selected' : ''}>Pemilik (Akses Penuh)</option>
+        </select>
+        <button id="st-save" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black">Simpan Akun</button>
+      </div>
+    `);
+    onClick('st-save', () => {
+      const name = el('st-name').value.trim();
+      const phone = normalizeWa(el('st-phone').value.trim());
+      const pin = el('st-pin').value.trim();
+      const role = el('st-role').value === 'Pemilik' ? 'Pemilik' : 'Karyawan';
+      if (!name || !pin) return alert('Nama dan PIN wajib diisi.');
+      const clash = state.staff.find(x => x.id !== s.id && String(x.pin) === pin);
+      if (clash) return alert(`PIN sudah dipakai oleh "${clash.name}". Gunakan PIN yang berbeda agar rekap kasir tidak tertukar.`);
+      s.name = name; s.phone = phone; s.pin = pin; s.role = role;
+      if (isNew) state.staff.push(s);
+      if (role === 'Pemilik' && s.id === currentUser.staffId) state.ownerPin = pin;
+      markKvDirty('staff');
+      if (role === 'Pemilik' && s.id === currentUser.staffId) markKvDirty('ownerPin');
+      saveState(); closeModal(); renderSettingStaff(); flushPendingSync();
+    });
+  };
+
   function renderSetting() {
     el('set-wa').value = state.branding.wa;
     el('set-url').value = state.branding.webUrl;
+    el('set-cur-user-txt').textContent = currentUser
+      ? `${currentUser.name} (${currentUser.role})${currentUser.phone ? ' • ' + currentUser.phone : ''}`
+      : 'Belum Login';
+    el('set-device-id-txt').textContent = `ID HP: ${deviceId}`;
     renderSettingMembers();
+    renderSettingStaff();
+    updatePrinterUI();
     updateSyncUI();
   }
 
@@ -1459,15 +2132,11 @@
   // ==================== POSTER QR HELPER ====================
   function drawRoundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
-    if (ctx.roundRect) {
-      ctx.roundRect(x, y, w, h, r);
-    } else {
-      ctx.moveTo(x + r, y);
-      ctx.arcTo(x + w, y, x + w, y + h, r);
-      ctx.arcTo(x + w, y + h, x, y + h, r);
-      ctx.arcTo(x, y + h, x, y, r);
-      ctx.arcTo(x, y, x + w, y, r);
-      ctx.closePath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+    else {
+      ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
     }
   }
 
@@ -1476,96 +2145,42 @@
     const targetUrl = (state.branding.webUrl || '').trim() || 'https://dustmax555.github.io/S-jus/?mode=customer';
 
     const drawCard = (qrEl) => {
-      ctx.fillStyle = '#064E3B';
-      ctx.fillRect(0, 0, 800, 1100);
-
-      ctx.fillStyle = '#FFFFFF';
-      drawRoundRect(ctx, 60, 190, 680, 770, 40);
-      ctx.fill();
-
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'bold 54px sans-serif';
-      ctx.textAlign = 'center';
+      ctx.fillStyle = '#064E3B'; ctx.fillRect(0, 0, 800, 1100);
+      ctx.fillStyle = '#FFFFFF'; drawRoundRect(ctx, 60, 190, 680, 770, 40); ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 54px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText(state.branding.name, 400, 100, 700);
-      ctx.font = '26px sans-serif';
-      ctx.fillText('SCAN UNTUK PESAN TANPA ANTRI 🥤', 400, 148, 700);
-
-      // Bingkai QR
-      ctx.strokeStyle = '#10B981';
-      ctx.lineWidth = 6;
-      drawRoundRect(ctx, 165, 240, 470, 470, 28);
-      ctx.stroke();
-
-      if (qrEl) {
-        ctx.drawImage(qrEl, 185, 260, 430, 430);
-      } else {
-        ctx.fillStyle = '#64748B';
-        ctx.font = 'bold 24px sans-serif';
-        ctx.fillText('QR belum termuat (cek koneksi)', 400, 480);
-      }
-
-      ctx.fillStyle = '#065F46';
-      ctx.font = 'bold 24px sans-serif';
+      ctx.font = '26px sans-serif'; ctx.fillText('SCAN UNTUK PESAN TANPA ANTRI', 400, 148, 700);
+      ctx.strokeStyle = '#10B981'; ctx.lineWidth = 6; drawRoundRect(ctx, 165, 240, 470, 470, 28); ctx.stroke();
+      if (qrEl) ctx.drawImage(qrEl, 185, 260, 430, 430);
+      ctx.fillStyle = '#065F46'; ctx.font = 'bold 24px sans-serif';
       ctx.fillText('Arahkan kamera HP ke QR Code di atas', 400, 770, 620);
-
-      ctx.fillStyle = '#0F172A';
-      ctx.font = 'bold 34px sans-serif';
+      ctx.fillStyle = '#0F172A'; ctx.font = 'bold 34px sans-serif';
       ctx.fillText(state.branding.promoTitle, 400, 855, 620);
-
-      ctx.font = '22px sans-serif';
-      ctx.fillStyle = '#64748B';
+      ctx.font = '22px sans-serif'; ctx.fillStyle = '#64748B';
       ctx.fillText(targetUrl, 400, 905, 620);
-
-      const a = document.createElement('a');
-      a.download = 'Poster-QR-SJUS.png';
-      a.href = c.toDataURL('image/png');
-      a.click();
+      saveFile('Poster-QR-SJUS.png', c.toDataURL('image/png'), 'image/png');
     };
 
-    if (typeof QRCode === 'undefined') {
-      drawCard(null);
-      return;
-    }
-
+    if (typeof QRCode === 'undefined') return drawCard(null);
     const tmp = document.createElement('div');
     tmp.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;';
     document.body.appendChild(tmp);
     try {
-      new QRCode(tmp, {
-        text: targetUrl,
-        width: 430,
-        height: 430,
-        colorDark: '#064E3B',
-        colorLight: '#FFFFFF',
-        correctLevel: QRCode.CorrectLevel ? QRCode.CorrectLevel.H : 2
-      });
-    } catch (e) {
-      document.body.removeChild(tmp);
-      drawCard(null);
-      return;
-    }
+      new QRCode(tmp, { text: targetUrl, width: 430, height: 430, colorDark: '#064E3B', colorLight: '#FFFFFF', correctLevel: QRCode.CorrectLevel ? QRCode.CorrectLevel.H : 2 });
+    } catch (e) { document.body.removeChild(tmp); return drawCard(null); }
 
     setTimeout(() => {
       const qrCanvas = tmp.querySelector('canvas');
       const qrImg = tmp.querySelector('img');
-      if (qrCanvas) {
-        drawCard(qrCanvas);
-        document.body.removeChild(tmp);
-      } else if (qrImg && qrImg.complete) {
-        drawCard(qrImg);
-        document.body.removeChild(tmp);
-      } else if (qrImg) {
-        qrImg.onload = () => { drawCard(qrImg); document.body.removeChild(tmp); };
-        qrImg.onerror = () => { drawCard(null); document.body.removeChild(tmp); };
-      } else {
-        drawCard(null);
-        document.body.removeChild(tmp);
-      }
+      if (qrCanvas) { drawCard(qrCanvas); document.body.removeChild(tmp); }
+      else if (qrImg && qrImg.complete) { drawCard(qrImg); document.body.removeChild(tmp); }
+      else if (qrImg) { qrImg.onload = () => { drawCard(qrImg); document.body.removeChild(tmp); }; }
+      else { drawCard(null); document.body.removeChild(tmp); }
     }, 80);
   }
 
   // ==================== BINDINGS ====================
-  window._closeModal = closeModal;
+  window._closeModal = () => closeModal(false);
   document.querySelectorAll('.nav-btn').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
   document.querySelectorAll('.rep-tab').forEach(b => b.onclick = () => {
     repMode = b.dataset.rep;
@@ -1579,11 +2194,28 @@
   onEvent('cust-search', 'input', renderCustomer);
   onClick('hdr-sync-badge', () => syncAll(true));
   onClick('btn-sync-now', () => syncAll(true));
-  onClick('btn-force-upload', () => {
-    const pin = prompt('Masukkan PIN Pemilik untuk Upload Semua Data Lokal ke Cloud:');
-    if (pin !== state.ownerPin) return alert('PIN Pemilik salah!');
-    if (confirm('Timpa data master di Cloud dengan data lokal HP ini?')) forceUploadAllLocal();
+  onClick('btn-lock-relogin', () => { saveCurrentUser(null); el('lock-screen').classList.add('hidden'); openLoginModal(true); });
+  onClick('btn-lock-recheck', () => syncAll(true));
+  onClick('btn-add-staff', () => window._editStaff(null));
+  onClick('btn-change-owner-pin', () => {
+    if (!isOwner()) return;
+    const oldPin = prompt('Masukkan PIN Pemilik saat ini:');
+    if (oldPin !== state.ownerPin) return alert('PIN lama salah.');
+    const newPin = (prompt('Masukkan PIN Pemilik baru (4-6 angka):') || '').trim();
+    if (!newPin || newPin.length < 4) return alert('PIN minimal 4 karakter.');
+    state.ownerPin = newPin;
+    const ownerEntry = state.staff.find(s => s.id === currentUser.staffId) || state.staff.find(s => s.role === 'Pemilik');
+    if (ownerEntry) ownerEntry.pin = newPin;
+    markKvDirty('ownerPin'); markKvDirty('staff');
+    saveState(); flushPendingSync(); alert('PIN Pemilik diperbarui & disinkronkan!');
   });
+
+  onClick('btn-force-upload', () => {
+    requireOwner('Upload Lokal ke Cloud', () => {
+      if (confirm('Timpa data master di Cloud dengan data lokal HP ini?')) forceUploadAllLocal();
+    });
+  });
+
   onClick('btn-open-cart', () => openCartModal());
   onClick('btn-open-import', openImportModal);
   onClick('btn-add-menu', () => window._editMenu(null));
@@ -1591,115 +2223,113 @@
   onClick('btn-back-pos', closeCustomerMode);
 
   onClick('btn-add-stock', () => {
-    const name = prompt('Nama bahan baku:');
-    if (!name) return;
-    const qty = Number(prompt('Jumlah awal:', '100') || 0);
-    const unit = prompt('Satuan (pcs/gr/ml):', 'pcs') || 'pcs';
-    state.stocks.push({ id: 's' + Date.now(), name, qty, unit, min: 20 });
-    markKvDirty('stocks');
-    saveState();
-    renderStock();
-    flushPendingSync();
+    requireOwner('Tambah Bahan Baku', () => {
+      const name = prompt('Nama bahan baku:');
+      if (!name) return;
+      const qty = Number(prompt('Jumlah awal:', '100') || 0);
+      const unit = prompt('Satuan (pcs/gr/ml):', 'pcs') || 'pcs';
+      const min = Number(prompt('Batas minimum peringatan:', '20') || 20);
+      state.stocks.push({ id: 's' + Date.now(), name, qty, unit, min });
+      markKvDirty('stocks'); saveState(); renderStock(); flushPendingSync();
+    });
   });
 
   onClick('btn-add-expense', () => {
-    const note = prompt('Keterangan pengeluaran (contoh: Beli Alpukat):');
-    if (!note) return;
-    const amount = Number(prompt('Nominal (Rp):', '50000') || 0);
-    if (amount > 0) {
-      state.expenses.push({ id: 'e' + Date.now() + Math.random().toString(36).slice(2, 5), date: todayStr(), note, amount });
-      markKvDirty('expenses');
-      saveState();
-      renderReport();
-      flushPendingSync();
-    }
+    requireOwner('Tambah Pengeluaran', () => {
+      const note = prompt('Keterangan pengeluaran (contoh: Beli Alpukat):');
+      if (!note) return;
+      const amount = Number(prompt('Nominal (Rp):', '50000') || 0);
+      if (amount > 0) {
+        state.expenses.push({ id: 'e' + Date.now() + Math.random().toString(36).slice(2, 5), date: todayStr(), note, amount });
+        markKvDirty('expenses'); saveState(); renderReport(); flushPendingSync();
+      }
+    });
   });
 
   onClick('btn-open-branding', () => {
-    let tempLogo = state.branding.logo || '';
-    let loadingLogo = false;
-    openModal(`
-      <h3 class="font-black text-base mb-3">🎨 Edit Logo & Branding</h3>
-      <div class="space-y-2.5 text-xs">
-        <input id="br-name" value="${esc(state.branding.name)}" placeholder="Nama Booth" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-        <input id="br-tag" value="${esc(state.branding.tagline)}" placeholder="Tagline" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-        <input id="br-promo" value="${esc(state.branding.promoTitle)}" placeholder="Judul Promo Member" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-        <label class="block text-slate-400">Upload Logo dari Galeri HP:</label>
-        <input id="br-file" type="file" accept="image/*" class="w-full text-xs text-slate-300" />
-        <p id="br-file-status" class="text-[11px] text-emerald-400">${tempLogo ? 'Logo aktif tersedia.' : ''}</p>
-        <button id="br-save" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black mt-2">Simpan Branding</button>
-      </div>
-    `);
-    onEvent('br-file', 'change', e => {
-      if (e.target.files[0]) {
-        loadingLogo = true;
-        el('br-file-status').textContent = 'Memproses logo...';
-        compressImage(e.target.files[0], b64 => {
-          tempLogo = b64;
-          loadingLogo = false;
-          el('br-file-status').textContent = 'Logo siap disimpan ✓';
-        }, 320, 0.72);
-      }
-    });
-    onClick('br-save', () => {
-      if (loadingLogo) return alert('Tunggu sebentar, logo masih diproses...');
-      state.branding.name = el('br-name').value.trim() || 'S-JUS Malang';
-      state.branding.tagline = el('br-tag').value.trim();
-      state.branding.promoTitle = el('br-promo').value.trim();
-      state.branding.logo = tempLogo;
-      markKvDirty('branding');
-      saveState();
-      closeModal();
-      renderHeader();
-      flushPendingSync();
+    requireOwner('Edit Logo & Branding', () => {
+      let tempLogo = state.branding.logo || '';
+      let loadingLogo = false;
+      openModal(`
+        <h3 class="font-black text-base mb-3">🎨 Logo, Branding & Template Struk</h3>
+        <div class="space-y-2.5 text-xs">
+          <input id="br-name" value="${esc(state.branding.name)}" placeholder="Nama Booth" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <input id="br-tag" value="${esc(state.branding.tagline)}" placeholder="Tagline" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <input id="br-promo" value="${esc(state.branding.promoTitle)}" placeholder="Judul Promo Member" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <input id="br-rhdr" value="${esc(state.branding.receiptHeader || '')}" placeholder="Header Struk (mis: Jl. Soekarno Hatta)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <input id="br-rftr" value="${esc(state.branding.receiptFooter || '')}" placeholder="Footer Struk (mis: Terima kasih!)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <select id="br-cols" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+            <option value="32" ${Number(state.branding.paperCols) !== 48 ? 'selected' : ''}>Kertas Thermal 58mm (32 karakter)</option>
+            <option value="48" ${Number(state.branding.paperCols) === 48 ? 'selected' : ''}>Kertas Thermal 80mm (48 karakter)</option>
+          </select>
+          <label class="block text-slate-400">Upload Logo dari Galeri HP:</label>
+          <input id="br-file" type="file" accept="image/*" class="w-full text-xs text-slate-300" />
+          <p id="br-file-status" class="text-[11px] text-emerald-400">${tempLogo ? 'Logo aktif tersedia.' : ''}</p>
+          <button id="br-save" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black mt-2">Simpan Branding & Struk</button>
+        </div>
+      `);
+      onEvent('br-file', 'change', e => {
+        if (e.target.files[0]) {
+          loadingLogo = true;
+          el('br-file-status').textContent = 'Memproses logo...';
+          compressImage(e.target.files[0], b64 => {
+            tempLogo = b64; loadingLogo = false; el('br-file-status').textContent = 'Logo siap disimpan ✓';
+          }, 320, 0.72);
+        }
+      });
+      onClick('br-save', () => {
+        if (loadingLogo) return alert('Tunggu sebentar, logo masih diproses...');
+        state.branding.name = el('br-name').value.trim() || 'S-JUS Malang';
+        state.branding.tagline = el('br-tag').value.trim();
+        state.branding.promoTitle = el('br-promo').value.trim();
+        state.branding.receiptHeader = el('br-rhdr').value.trim();
+        state.branding.receiptFooter = el('br-rftr').value.trim();
+        state.branding.paperCols = Number(el('br-cols').value) === 48 ? 48 : 32;
+        state.branding.logo = tempLogo;
+        markKvDirty('branding'); saveState(); closeModal(); renderHeader(); flushPendingSync();
+      });
     });
   });
 
   onClick('btn-save-qr-set', () => {
-    state.branding.wa = normalizeWa(el('set-wa').value) || '6282261118686';
-    state.branding.webUrl = el('set-url').value.trim() || 'https://dustmax555.github.io/S-jus/?mode=customer';
-    el('set-wa').value = state.branding.wa;
-    markKvDirty('branding');
-    saveState();
-    flushPendingSync();
-    alert('Pengaturan QR & WA tersimpan dan disinkronkan!');
+    requireOwner('Ubah WA & URL QR', () => {
+      state.branding.wa = normalizeWa(el('set-wa').value) || '6282261118686';
+      state.branding.webUrl = el('set-url').value.trim() || 'https://dustmax555.github.io/S-jus/?mode=customer';
+      el('set-wa').value = state.branding.wa;
+      markKvDirty('branding'); saveState(); flushPendingSync();
+      alert('Pengaturan QR & WA tersimpan dan disinkronkan!');
+    });
   });
 
   onClick('btn-download-poster', downloadPosterPng);
-
-  onClick('btn-switch-user', () => {
-    const pin = prompt('Masukkan PIN Karyawan / Pemilik (Default Pemilik: 1234, Kasir: 0000):');
-    const found = state.staff.find(s => s.pin === pin);
-    if (!found) return alert('PIN salah!');
-    saveCurrentUser({ name: found.name, role: found.role });
-    renderHeader();
-    alert(`Login di HP ini sebagai ${found.name} (${found.role})`);
-  });
-
-  onClick('btn-bt-connect', async () => {
-    if (!navigator.bluetooth) return alert('Browser/HP ini menggunakan Mode Simulasi Printer.');
-    try {
-      const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
-      el('bt-status').textContent = `Printer terhubung: ${dev.name || 'Thermal BT'}`;
-    } catch (e) { alert('Koneksi Bluetooth dibatalkan.'); }
+  onClick('btn-switch-user', () => openLoginModal(false));
+  onClick('btn-bt-connect', openBtPickerModal);
+  onClick('btn-bt-test', () => {
+    const sample = {
+      id: 'TEST-001', date: new Date().toISOString(),
+      cashier: currentUser ? currentUser.name : 'Tes',
+      cashierPhone: currentUser ? currentUser.phone : '',
+      items: [{ name: 'Tes Koneksi Printer', qty: 1, price: 12000, note: 'Normal' }],
+      total: 12000, discount: 0, method: 'Tunai', paid: 20000, change: 8000, void: false
+    };
+    printThermalRaw(buildThermalText(sample));
   });
 
   onClick('btn-export-json', () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `backup-sjus-${todayStr()}.json`;
-    a.click();
+    const jsonStr = JSON.stringify(state, null, 2);
+    const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
+    saveFile(`backup-sjus-${todayStr()}.json`, b64, 'application/json', jsonStr);
   });
 
   onClick('btn-reset-data', () => {
-    const pin = prompt('Masukkan PIN Pemilik untuk Reset Cache Lokal:');
-    if (pin !== state.ownerPin) return alert('PIN Pemilik salah!');
-    if (confirm('Hapus cache lokal HP ini dan tarik ulang data terbaru dari Cloud Supabase? (Data di Cloud tetap aman)')) {
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem(PENDING_KEY);
-      location.reload();
-    }
+    requireOwner('Refresh Cache Lokal dari Cloud', () => {
+      if (confirm('Bersihkan cache lokal HP ini dan tarik ulang seluruh data terbaru dari Supabase? (Data di Cloud tetap aman)')) {
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(PENDING_KEY);
+        localStorage.removeItem(META_KEY);
+        location.reload();
+      }
+    });
   });
 
   // Init
