@@ -83,9 +83,14 @@ jobs:
                   targetCompatibility JavaVersion.VERSION_17
               }
           }
+          configurations.configureEach {
+              exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'
+              exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
+              resolutionStrategy.force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'
+              resolutionStrategy.force 'org.jetbrains.kotlin:kotlin-stdlib-common:1.8.22'
+          }
           dependencies {
-                        implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.8.22"))
-
+              implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'
               implementation 'androidx.appcompat:appcompat:1.7.0'
           }
           EOF
