@@ -248,6 +248,8 @@
           <button id="btn-export-json" class="py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold">Export JSON</button>
           <button id="btn-reset-data" class="py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 text-xs font-bold">Refresh dari Cloud</button>
         </div>
+               <button id="btn-wipe-test" class="w-full py-2.5 rounded-xl bg-rose-600/20 border border-rose-500/50 text-rose-300 text-xs font-bold">🗑️ Reset Data Transaksi (PIN Pemilik)</button>
+ 
       </div>
     </section>
   </main>
@@ -2328,6 +2330,46 @@
         localStorage.removeItem(PENDING_KEY);
         localStorage.removeItem(META_KEY);
         location.reload();
+      }
+    });
+  });
+  async function dbClearAllTxs() {
+    if (sb) {
+      const { error } = await sb.from('sjus_transactions').delete().neq('id', '');
+      if (error) throw error;
+      return;
+    }
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/sjus_transactions?id=neq.`, {
+      method: 'DELETE',
+      headers: restHeaders({ 'Prefer': 'return=minimal' })
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+  }
+
+  onClick('btn-wipe-test', () => {
+    requireOwner('Reset Data Transaksi & Pengeluaran', async () => {
+      if (!confirm('Hapus SEMUA transaksi & pengeluaran uji coba di Cloud dan HP ini?\n\n(Menu, harga, logo, stok, dan akun kasir TETAP AMAN)')) return;
+      if (!navigator.onLine) return alert('HP sedang offline. Sambungkan internet dulu untuk reset data Cloud.');
+      const clearMembers = confirm('Sekalian kosongkan data Member (9+1) uji coba juga?');
+      try {
+        await dbClearAllTxs();
+        await dbUpsertKv('expenses', []);
+        state.txs = [];
+        state.expenses = [];
+        pending.txs = [];
+        pending.kv = pending.kv.filter(k => k !== 'expenses' && (!clearMembers || k !== 'members'));
+        if (clearMembers) {
+          await dbUpsertKv('members', []);
+          state.members = [];
+        }
+        savePending();
+        saveState();
+        renderHeader();
+        if (activeTab === 'laporan') renderReport();
+        if (activeTab === 'setting') renderSettingMembers();
+        alert('Data transaksi & pengeluaran berhasil direset bersih menjadi 0!');
+      } catch (e) {
+        alert('Gagal reset data Cloud: ' + (e.message || e));
       }
     });
   });
