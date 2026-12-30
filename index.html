@@ -1571,26 +1571,30 @@
   }
 
   window._voidTx = id => {
-    requireOwner('Void Transaksi', () => {
-      if (!confirm('Yakin batalkan (Void) transaksi ini? Stok cup akan dikembalikan.')) return;
-      const tx = state.txs.find(t => t.id === id);
-      if (!tx || tx.void) return;
-      tx.void = true;
-      tx.voidBy = currentUser ? currentUser.name : 'Pemilik';
-      tx.updatedAt = Date.now();
-      const cups = tx.items.reduce((s, i) => s + i.qty, 0);
-      const cupStock = state.stocks.find(s => s.id === 's1') || state.stocks.find(s => s.name.toLowerCase().includes('cup'));
-      if (cupStock) {
-        cupStock.qty += cups;
-        markKvDirty('stocks');
-      }
-      markTxDirty(tx.id);
-      saveState();
-      renderHeader();
-      if (activeTab === 'laporan') renderReport();
-      showReceipt(tx);
-      flushPendingSync();
-    });
+      const reason = prompt('Alasan pembatalan transaksi (WAJIB diisi):\nContoh: Salah input menu / Batal beli');
+  if (!reason || !reason.trim()) return alert('Pembatalan gagal: alasan wajib diisi agar tercatat di laporan.');
+  if (!confirm(`Yakin batalkan (Void) transaksi ini?\n\nAlasan: ${reason.trim()}\nStok cup akan dikembalikan & transaksi tidak masuk omzet.`)) return;
+  const tx = state.txs.find(t => t.id === id);
+  if (!tx || tx.void) return;
+  tx.void = true;
+  tx.voidReason = reason.trim();
+  tx.voidBy = currentUser ? currentUser.name : 'Kasir';
+  tx.voidAt = new Date().toISOString();
+  tx.updatedAt = Date.now();
+  const cups = tx.items.reduce((s, i) => s + i.qty, 0);
+  const cupStock = state.stocks.find(s => s.id === 's1') || state.stocks[0];
+  if (cupStock) {
+    cupStock.qty += cups;
+    markKvDirty('stocks');
+  }
+  markTxDirty(tx.id);
+  saveState();
+  flushPendingSync();
+  closeModal();
+  renderHeader();
+  if (activeTab === 'laporan') renderReport();
+  alert(`Transaksi dicatat BATAL (VOID) oleh ${tx.voidBy}.\nAlasan: ${tx.voidReason}`);
+
   };
 
   // ==================== IMPORT WA / SCAN QR ====================
